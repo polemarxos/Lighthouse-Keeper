@@ -29,7 +29,7 @@ namespace Lighthouse
         }
     }
 
-    public enum Upgrade { Lamp = 0, Lens = 1, Gears = 2, Spring = 3, Foghorn = 4 }
+    public enum Upgrade { Lamp = 0, Lens = 1, Gears = 2, Spring = 3, Foghorn = 4, Workshop = 5, Quarters = 6 }
 
     public static class Save
     {
@@ -53,6 +53,42 @@ namespace Lighthouse
             get { int s = 0; for (int i = 0; i < Levels.Nights.Length; i++) s += Mathf.Max(0, Stars(i)); return s; }
         }
 
+        // ---- keeper life ----
+        /// <summary>Lamp condition 0..100: wears down every night, repaired in the Lighthouse screen.</summary>
+        public static int LampCond { get => PlayerPrefs.GetInt("lampcond", 100); set { PlayerPrefs.SetInt("lampcond", Mathf.Clamp(value, 0, 100)); PlayerPrefs.Save(); } }
+        /// <summary>Barrels of lamp oil: one per campaign or endless night.</summary>
+        public static int Oil { get => PlayerPrefs.GetInt("oil", 3); set { PlayerPrefs.SetInt("oil", Mathf.Clamp(value, 0, OilMax)); PlayerPrefs.Save(); } }
+        public const int OilMax = 9;
+
+        public static string PlayerName
+        {
+            get
+            {
+                string n = PlayerPrefs.GetString("pname", "");
+                if (string.IsNullOrEmpty(n)) { n = "Keeper" + Random.Range(100, 1000); PlayerPrefs.SetString("pname", n); PlayerPrefs.Save(); }
+                return n;
+            }
+            set { PlayerPrefs.SetString("pname", value); PlayerPrefs.Save(); }
+        }
+
+        // ---- endgame ----
+        public static int EndlessBest { get => PlayerPrefs.GetInt("endless_best", 0); set { PlayerPrefs.SetInt("endless_best", value); PlayerPrefs.Save(); } }
+        public static int DailyBest(int day) => PlayerPrefs.GetInt("daily_" + day, 0);
+        public static void SubmitDaily(int day, int score)
+        {
+            if (score > DailyBest(day)) PlayerPrefs.SetInt("daily_" + day, score);
+            int last = PlayerPrefs.GetInt("daily_last", 0);
+            if (last != day)
+            {
+                int yesterday = int.Parse(System.DateTime.ParseExact(day.ToString(), "yyyyMMdd", null).AddDays(-1).ToString("yyyyMMdd"));
+                PlayerPrefs.SetInt("daily_streak", last == yesterday ? DailyStreak + 1 : 1);
+                PlayerPrefs.SetInt("daily_last", day);
+            }
+            PlayerPrefs.Save();
+        }
+        public static int DailyStreak => PlayerPrefs.GetInt("daily_streak", 0);
+        public static bool EndingSeen { get => PlayerPrefs.GetInt("ending", 0) == 1; set { PlayerPrefs.SetInt("ending", value ? 1 : 0); PlayerPrefs.Save(); } }
+
         public static int Level(Upgrade u) => PlayerPrefs.GetInt("up_" + (int)u, 0);
         public static void SetLevel(Upgrade u, int lvl) { PlayerPrefs.SetInt("up_" + (int)u, lvl); PlayerPrefs.Save(); }
     }
@@ -64,13 +100,17 @@ namespace Lighthouse
         public int max, baseCost;
         public int Cost(int lvl) => baseCost * (lvl + 1);
 
+        public string room;
+
         public static readonly UpgradeInfo[] All =
         {
-            new UpgradeInfo { id = Upgrade.Lamp, name = "Brighter Lamp", desc = "Ships lock on 15% faster per level", max = 5, baseCost = 60 },
-            new UpgradeInfo { id = Upgrade.Lens, name = "Wider Lens", desc = "The beam gets wider", max = 4, baseCost = 80 },
-            new UpgradeInfo { id = Upgrade.Gears, name = "Smooth Gears", desc = "The beam turns faster", max = 4, baseCost = 50 },
-            new UpgradeInfo { id = Upgrade.Spring, name = "Strong Spring", desc = "The clockwork runs down slower", max = 4, baseCost = 70 },
-            new UpgradeInfo { id = Upgrade.Foghorn, name = "Foghorn", desc = "Button: ships nearby stop for 3 s. Later levels: shorter cooldown", max = 3, baseCost = 150 },
+            new UpgradeInfo { id = Upgrade.Lamp, room = "Lamp Room", name = "Brighter Lamp", desc = "Locks 15% faster, locks last 10% longer", max = 5, baseCost = 60 },
+            new UpgradeInfo { id = Upgrade.Lens, room = "Lamp Room", name = "Wider Lens", desc = "The beam gets wider", max = 4, baseCost = 80 },
+            new UpgradeInfo { id = Upgrade.Gears, room = "Clockwork Room", name = "Smooth Gears", desc = "The beam turns faster", max = 4, baseCost = 50 },
+            new UpgradeInfo { id = Upgrade.Spring, room = "Clockwork Room", name = "Strong Spring", desc = "The clockwork runs down slower", max = 4, baseCost = 70 },
+            new UpgradeInfo { id = Upgrade.Foghorn, room = "Fog Signal", name = "Foghorn", desc = "Button: nearby ships stop for 3 s", max = 3, baseCost = 150 },
+            new UpgradeInfo { id = Upgrade.Workshop, room = "Workshop", name = "Workshop", desc = "Lamp wears 15% slower, repairs 15% cheaper", max = 4, baseCost = 90 },
+            new UpgradeInfo { id = Upgrade.Quarters, room = "Keeper's Quarters", name = "Quarters", desc = "+10% coins at dawn per level", max = 4, baseCost = 120 },
         };
     }
 

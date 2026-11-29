@@ -8,8 +8,11 @@ namespace Lighthouse
         public Vector2 p;      // x, z
         public float r;
         public Vector2 vel;    // icebergs drift
-        public bool iceberg, island;
+        public bool iceberg, island, whale;
         public Transform t;
+        // whales: swim in a circle and only block boats while surfaced
+        public Vector2 orbitC; public float orbitR, orbitW, orbitA, cycle, surface = 1f;
+        public bool Solid => !whale || surface > 0.5f;
     }
 
     public class FogPatch
@@ -25,8 +28,9 @@ namespace Lighthouse
     /// </summary>
     public class World : MonoBehaviour
     {
-        public static Material Lit, Glow, FogMat;
+        public static Material Lit, Glow, FogMat, GhostMat;
         public GameObject Tower, LampTop, Gallery;
+        public System.Action<Reef> Surfaced;
 
         /// <summary>Distance scale: the night layouts in Levels.cs are authored small and spread out by this much.</summary>
         public const float S = 3f;
@@ -45,7 +49,10 @@ namespace Lighthouse
         const float SX0 = -66f, SZ0 = -66f;
         float waveAmp = 1f, waveTarget = 1f;
         readonly List<Renderer> buoyLights = new List<Renderer>();
-        ParticleSystem rain;
+        ParticleSystem rain, snow;
+        Renderer seaR, farR;
+        readonly List<Renderer> rockRs = new List<Renderer>();
+        RegionDef region;
         MaterialPropertyBlock mpb;
 
         public static void InitMaterials()
@@ -59,6 +66,7 @@ namespace Lighthouse
             var f = Shader.Find("Lighthouse/Fog");
             FogMat = new Material(f != null ? f : Shader.Find("Sprites/Default"));
             FogMat.color = new Color(1f, 1f, 1f, 0.2f); // fog meshes are opaque grey, the tint sets how see-through
+            GhostMat = new Material(FogMat) { color = new Color(0.6f, 1f, 0.75f, 0.55f) };
         }
 
         public static GameObject MeshObj(string name, Mesh m, Material mat, Transform parent)
@@ -81,7 +89,61 @@ namespace Lighthouse
             BuildLighthouse();
             BuildCoast();
             BuildRain();
+            BuildSnow();
             BuildSky();
+        }
+
+        void BuildSnow()
+        {
+            var go = new GameObject("Snow");
+            go.transform.SetParent(transform, false);
+            go.transform.position = new Vector3(0, 22f, 20f);
+            go.transform.rotation = Quaternion.Euler(90, 0, 0);
+            snow = go.AddComponent<ParticleSystem>();
+            snow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var main = snow.main;
+            main.loop = true;
+            main.startLifetime = 9f;
+            main.startSpeed = 2.5f;
+            main.startSize = 0.18f;
+            main.startColor = new Color(0.85f, 0.9f, 1f, 0.6f);
+            main.maxParticles = 2500;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            var em = snow.emission;
+            em.rateOverTime = 250f;
+            var sh = snow.shape;
+            sh.shapeType = ParticleSystemShapeType.Box;
+            sh.scale = new Vector3(90f, 90f, 0.1f);
+            var noise = snow.noise;
+            noise.enabled = true;
+            noise.strength = 0.6f;
+            noise.frequency = 0.25f;
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = Glow;
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+        }
+
+        /// <summary>Weather event: a fog bank rolls in from one side.</summary>
+        public void AddFogPatch(System.Random ir)
+        {
+            float r = (3.2f + (float)ir.NextDouble() * 1.4f) * S;
+            bool left = ir.NextDouble() < 0.5;
+            var p = new Vector2(left ? MinX - r * 0.5f : MaxX + r * 0.5f, (8f + (float)ir.NextDouble() * 10f) * S);
+            fogs.Add(MakeFog(p, r, (0.3f + (float)ir.NextDouble() * 0.15f) * S * (left ? 1f : -1f), fogs.Count + 50));
+        }
+
+        FogPatch MakeFog(Vector2 p, float r, float speed, int seed)
+        {
+            var mb = new MB();
+            for (int j = 0; j < 5; j++)
+            {
+                float a = j * 1.26f;
+                Vector3 o = j == 0 ? Vector3.zero : new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r * 0.45f;
+                Kit.Ico(mb, Kit.TRS(o, Quaternion.identity, new Vector3(r * 0.65f, 1.6f, r * 0.6f)), 1, new Color(0.62f, 0.68f, 0.76f, 0.16f), 0.15f, 0.05f, 300 + seed * 10 + j);
+            }
+            var go = MeshObj("Fog", mb.Build("fog"), FogMat, nightRoot);
+            go.transform.position = new Vector3(p.x, 1.6f, p.y);
+            return new FogPatch { p = p, r = r, speed = speed, t = go.transform };
         }
 
         void BuildSky()
@@ -138,11 +200,11 @@ namespace Lighthouse
             sea.triangles = tris;
             sea.RecalculateNormals();
             sea.bounds = new Bounds(new Vector3(0, 0, 15), new Vector3(136, 6, 166));
-            MeshObj("Sea", sea, Lit, transform);
+            seaR = MeshObj("Sea", sea, Lit, transform).GetComponent<Renderer>();
             // flat sea beyond the waves, out to where the night haze swallows it
             var far = new MB();
             Kit.Box(far, Kit.TRS(new Vector3(0, -0.12f, 0), Quaternion.identity, Vector3.one), new Vector3(900f, 0.02f, 900f), Pal.H("0E2A47"));
-            MeshObj("FarSea", far.Build("farsea"), Lit, transform);
+            farR = MeshObj("FarSea", far.Build("farsea"), Lit, transform).GetComponent<Renderer>();
         }
 
         void BuildLighthouse()
@@ -339,20 +401,38 @@ namespace Lighthouse
             {
                 float r = (3.2f + (float)ir.NextDouble() * 1.4f) * S;
                 var p = new Vector2(-6f + (float)ir.NextDouble() * 12f, 8f + i * (12f / Mathf.Max(1, n.fog)) + (float)ir.NextDouble() * 3f) * S;
-                var mb = new MB();
-                for (int j = 0; j < 5; j++)
-                {
-                    float a = j * 1.26f;
-                    Vector3 o = j == 0 ? Vector3.zero : new Vector3(Mathf.Cos(a), 0, Mathf.Sin(a)) * r * 0.45f;
-                    Kit.Ico(mb, Kit.TRS(o, Quaternion.identity, new Vector3(r * 0.65f, 1.6f, r * 0.6f)), 1, new Color(0.62f, 0.68f, 0.76f, 0.16f), 0.15f, 0.05f, 300 + i * 10 + j);
-                }
-                var go = MeshObj("Fog", mb.Build("fog"), FogMat, nightRoot);
-                go.transform.position = new Vector3(p.x, 1.6f, p.y);
-                fogs.Add(new FogPatch { p = p, r = r, speed = (0.18f + (float)ir.NextDouble() * 0.15f) * S * (i % 2 == 0 ? 1f : -1f), t = go.transform });
+                fogs.Add(MakeFog(p, r, (0.18f + (float)ir.NextDouble() * 0.15f) * S * (i % 2 == 0 ? 1f : -1f), i));
             }
 
-            waveTarget = n.storm ? 2.2f : 1f;
-            if (n.storm) rain.Play(); else rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            for (int i = 0; i < n.whales; i++)
+            {
+                var mb = new MB();
+                Kit.Ico(mb, Kit.TRS(Vector3.zero, Quaternion.identity, new Vector3(1.1f, 0.7f, 3.2f)), 1, Pal.H("2D3A4A"), 0.1f, 0.08f, 400 + i);
+                Kit.Cone(mb, Kit.TRS(new Vector3(0, 0.1f, -3.4f), Quaternion.Euler(0, 0, 90), Vector3.one), 3, 0.5f, 0f, 1.6f, Pal.H("2D3A4A"), 0.05f, 401 + i);
+                var go = MeshObj("Whale", mb.Build("whale"), Lit, nightRoot);
+                var c = new Vector2(-4f + (float)ir.NextDouble() * 8f, 9f + i * 5f + (float)ir.NextDouble() * 3f) * S;
+                reefs.Add(new Reef { whale = true, r = 2.6f, t = go.transform, orbitC = c, orbitR = (2.5f + (float)ir.NextDouble() * 2f) * S,
+                    orbitW = (0.05f + (float)ir.NextDouble() * 0.04f) * (ir.NextDouble() < 0.5 ? 1f : -1f), orbitA = (float)ir.NextDouble() * 6.28f,
+                    cycle = (float)ir.NextDouble() * 14f });
+            }
+
+            // region colours
+            region = n.Region;
+            mpb.Clear(); mpb.SetColor("_Color", region.seaTint);
+            seaR.SetPropertyBlock(mpb); farR.SetPropertyBlock(mpb);
+            mpb.Clear(); mpb.SetColor("_Color", region.rockTint);
+            foreach (var r in reefs) if (r.t != null && !r.iceberg && !r.whale) r.t.GetComponent<Renderer>().SetPropertyBlock(mpb);
+            FogMat.color = new Color(region.fogTint.r, region.fogTint.g, region.fogTint.b, 0.2f);
+            if (region.snow) snow.Play(); else snow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            SetStorm(n.storm);
+        }
+
+        public void SetStorm(bool on)
+        {
+            waveTarget = on ? 2.2f : 1f;
+            if (on && !rain.isPlaying) rain.Play();
+            if (!on && rain.isPlaying) rain.Stop(true, ParticleSystemStopBehavior.StopEmitting);
         }
 
         public static void Ring(MB mb, float r, float w, Color c, int seg = 28)
@@ -396,6 +476,21 @@ namespace Lighthouse
             if (!running) return;
             foreach (var r in reefs)
             {
+                if (r.whale)
+                {
+                    r.orbitA += r.orbitW * dt;
+                    r.p = r.orbitC + new Vector2(Mathf.Cos(r.orbitA), Mathf.Sin(r.orbitA)) * r.orbitR;
+                    r.cycle += dt;
+                    float ph = Mathf.Repeat(r.cycle, 14f);           // 9 s under, 5 s surfaced
+                    float want = ph > 9f ? 1f : 0f;
+                    bool was = r.Solid;
+                    r.surface = Mathf.MoveTowards(r.surface, want, dt * 0.8f);
+                    if (!was && r.Solid) Surfaced?.Invoke(r);
+                    Vector2 tangent = new Vector2(-Mathf.Sin(r.orbitA), Mathf.Cos(r.orbitA)) * Mathf.Sign(r.orbitW);
+                    r.t.position = new Vector3(r.p.x, Mathf.Lerp(-2.4f, 0.1f, r.surface), r.p.y);
+                    r.t.rotation = Quaternion.LookRotation(new Vector3(tangent.x, 0, tangent.y));
+                    continue;
+                }
                 if (!r.iceberg) continue;
                 r.p += r.vel * dt;
                 if (r.p.x < MinX + 1.2f * S && r.vel.x < 0 || r.p.x > MaxX - 1.2f * S && r.vel.x > 0) r.vel.x = -r.vel.x;

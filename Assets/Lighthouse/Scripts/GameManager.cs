@@ -4,14 +4,15 @@ using UnityEngine;
 namespace Lighthouse
 {
     /// <summary>
-    /// The whole game: night flow, beam control, ships, scoring, and every screen (IMGUI).
-    /// Created automatically by Boot, so any scene works.
+    /// The whole game: night flow for the campaign, Endless and Daily, beam control, ships,
+    /// scoring and keeper life. Screens live in GameManager.UI, weather in GameManager.Weather,
+    /// the online leaderboard in GameManager.Ranks. Created automatically by Boot.
     /// </summary>
     public partial class GameManager : MonoBehaviour
     {
         public static GameManager Instance;
 
-        enum State { Title, Nights, Shop, Settings, Intro, Playing, Paused, Dawn, Failed }
+        enum State { Title, Nights, Shop, Settings, Logbook, Ranks, Intro, Playing, Paused, Dawn, Failed, Ending }
         State state = State.Title;
 
         World world;
@@ -21,7 +22,7 @@ namespace Lighthouse
         Mesh beamMesh;
         MeshRenderer beamR;
         float beamBuiltFor = -1f;
-        float beamYaw;               // degrees, 0 = straight up the screen (+z)
+        float beamYaw;               // degrees, 0 = +z
         float beamPower = 1f;        // what the player actually sees (0..1)
         MaterialPropertyBlock mpb;
 
@@ -30,14 +31,19 @@ namespace Lighthouse
         NightDef def;
         readonly List<Ship> ships = new List<Ship>();
         List<ShipKind> order;
-        int spawned, saved, strikes, earned, pirateSunk;
+        int spawned, saved, strikes, earned, pirateSunk, ghostsBanished, rescued;
         float spawnT, playT, energy = 1f, hornCD, stormT, flashT, shakeT, crankSpin, endT;
-        bool narrow;
+        bool narrow, noOil;
+        int lampCondAtStart = 100;
         System.Random rnd;
         Transform shipRoot;
         LineRenderer hornRing;
         float hornRingT = -1f;
-        int lastStars, lastReward;
+        int lastStars, lastReward, lastScore, wearDone;
+        bool lastBest;
+
+        Mode CurMode => def != null ? def.mode : Mode.Campaign;
+        float LampCap => Mathf.Lerp(0.55f, 1f, lampCondAtStart / 100f) * (noOil ? 0.6f : 1f);
 
         class Popup { public string text; public Vector3 pos; public float t; public Color col; }
         readonly List<Popup> popups = new List<Popup>();
@@ -89,6 +95,7 @@ namespace Lighthouse
             world = new GameObject("World").AddComponent<World>();
             world.Init();
             world.LampTop.SetActive(false); // first person: we stand in the lamp room
+            world.Surfaced = r => { if (state == State.Playing) { Pop("WHALE!", r.p, Pal.H("9FD8FF")); Sfx.I.Play("whale", 0.6f, 1f, Pan(r.p)); } };
             BuildBeam();
             halo.gameObject.SetActive(false); // we are standing inside the lamp room
             shipRoot = new GameObject("Ships").transform;
@@ -102,6 +109,7 @@ namespace Lighthouse
             hornRing.positionCount = 0;
 
             night = FirstUnfinished();
+            nightsTab = Levels.RegionOf(night);
             def = Levels.Nights[night];
             world.BuildNight(def);
             FitCamera();
@@ -241,7 +249,9 @@ namespace Lighthouse
             float power = 1f;
             if (state == State.Playing && def.clockwork)
                 power = energy <= 0f ? 0f : Mathf.Lerp(0.35f, 1f, Mathf.Clamp01(energy / 0.35f));
-            if (def != null && def.storm && Mathf.PerlinNoise(Time.time * 5f, 0.3f) > 0.78f) power *= 0.25f;
+            if (state == State.Playing) power *= LampCap;
+            if (StormNow && Mathf.PerlinNoise(Time.time * 5f, 0.3f) > 0.78f) power *= 0.25f;
+            if (state == State.Playing && lampCondAtStart < 40 && Mathf.PerlinNoise(Time.time * 3f, 7.7f) > 0.8f) power *= 0.4f; // worn lamp sputters
             beamPower = Mathf.MoveTowards(beamPower, power, dt * 6f);
 
             beamT.rotation = Quaternion.Euler(0f, beamYaw, 0f);
@@ -377,33 +387,85 @@ namespace Lighthouse
         void LoadNight(int i)
         {
             night = Mathf.Clamp(i, 0, Levels.Nights.Length - 1);
-            def = Levels.Nights[night];
+            nightsTab = Levels.RegionOf(night);
+            Load(Levels.Nights[night]);
+        }
+
+        void Load(NightDef d)
+        {
+            def = d;
             foreach (var s in ships) s.Destroy();
             ships.Clear();
             popups.Clear();
             world.BuildNight(def);
-            order = def.Order();
+            order = def.mode == Mode.Endless ? new List<ShipKind>() : def.Order();
             rnd = new System.Random(def.seed * 7 + 1);
-            spawned = saved = strikes = earned = pirateSunk = 0;
+            spawned = saved = strikes = earned = pirateSunk = ghostsBanished = rescued = 0;
             spawnT = 1.5f; playT = 0f; energy = 1f; hornCD = 0f; endT = 0f;
             stormT = 4f + Random.value * 4f; flashT = 0f;
-            narrow = false;
+            narrow = false; noOil = false;
             beamYaw = 0f; targetYaw = 0f; lookPitch = 12f;
+            ResetWeather();
             Sfx.I.storm = def.storm;
             state = State.Intro;
         }
 
+        /// <summary>LIGHT THE LAMP: burn a barrel of oil (not in the Daily) and go.</summary>
+        void BeginNight()
+        {
+            lampCondAtStart = CurMode == Mode.Daily ? 100 : Save.LampCond;
+            if (CurMode != Mode.Daily)
+            {
+                if (Save.Oil > 0) { Save.Oil -= 1; noOil = false; }
+                else noOil = true;
+            }
+            state = State.Playing;
+            Sfx.I.Play("chime", 0.6f, 0.8f);
+            if (noOil) Banner("NO OIL: THE LAMP BURNS DIM");
+        }
+
+        ShipKind EndlessKind()
+        {
+            float m = playT / 60f; // minutes survived
+            var pool = new List<ShipKind> { ShipKind.Fishing, ShipKind.Fishing, ShipKind.Fishing, ShipKind.Freighter };
+            if (m > 1f) { pool.Add(ShipKind.Pirate); pool.Add(ShipKind.Freighter); }
+            if (m > 2f) { pool.Add(ShipKind.Leaky); pool.Add(ShipKind.Rescue); }
+            if (m > 3f) { pool.Add(ShipKind.Liner); pool.Add(ShipKind.Pirate); }
+            if (m > 4f || def.region == 3) pool.Add(ShipKind.Ghost);
+            return pool[rnd.Next(pool.Count)];
+        }
+
         void SpawnShip()
         {
-            var kind = order[spawned++];
+            ShipKind kind;
+            if (def.mode == Mode.Endless) { kind = EndlessKind(); spawned++; }
+            else kind = order[spawned++];
             Vector2 p;
             if (rnd.NextDouble() < 0.7) p = new Vector2((-6.5f + (float)rnd.NextDouble() * 13f) * World.S, World.MaxZ - 0.5f);
             else p = new Vector2(rnd.NextDouble() < 0.5 ? World.MinX + 0.5f : World.MaxX - 0.5f, (13f + (float)rnd.NextDouble() * 9f) * World.S);
             int h = p.x < -1.5f ? 0 : p.x > 1.5f ? 1 : rnd.Next(2);
             var ship = new Ship(kind, p, h, shipRoot, mpb) { holdMul = 1f + 0.1f * Save.Level(Upgrade.Lamp) };
             ships.Add(ship);
-            // a distant bell tells you where a new boat appeared
-            if (kind != ShipKind.Pirate) Sfx.I.Play("bell", 0.28f, 0.7f, Pan(p));
+            if (kind == ShipKind.Rescue)
+            {
+                ship.GiveSailor(SailorSpot(), shipRoot);
+                Pop("MAN OVERBOARD!", ship.sailor, Pal.H("FF9A3A"));
+                Sfx.I.Play("toot", 0.5f, 1.3f, Pan(ship.sailor));
+            }
+            // a distant bell tells you where a new boat appeared (pirates and ghosts come silently)
+            if (ship.Friendly) Sfx.I.Play("bell", 0.28f, kind == ShipKind.Liner ? 0.5f : 0.7f, Pan(p));
+        }
+
+        Vector2 SailorSpot()
+        {
+            for (int tries = 0; tries < 40; tries++)
+            {
+                var p = new Vector2((-5.5f + (float)rnd.NextDouble() * 11f) * World.S, (8f + (float)rnd.NextDouble() * 10f) * World.S);
+                bool ok = true;
+                foreach (var r in world.reefs) if ((r.p - p).magnitude < r.r + 4f) { ok = false; break; }
+                if (ok) return p;
+            }
+            return new Vector2(0, 12f * World.S);
         }
 
         /// <summary>Stereo pan for something at sea, relative to where you are looking.</summary>
@@ -418,26 +480,50 @@ namespace Lighthouse
             popups.Add(new Popup { text = text, pos = new Vector3(at.x, 2.5f, at.y), t = 0f, col = col });
         }
 
+        void Strike(int n, Vector2 at)
+        {
+            strikes += n;
+            Haptics.Buzz();
+            shakeT = 0.4f;
+        }
+
+        float SpawnInterval => def.mode == Mode.Endless ? Mathf.Lerp(5f, 1.8f, Mathf.Clamp01(playT / 420f)) : def.interval;
+
         void UpdatePlaying(float dt)
         {
             HandlePlayInput();
             playT += dt;
             hornCD = Mathf.Max(0f, hornCD - dt);
+            UpdateWeather(dt);
 
             if (def.clockwork)
             {
-                float drain = (def.storm ? 0.055f : 0.03f) * (1f - 0.15f * Save.Level(Upgrade.Spring));
+                float drain = (StormNow ? 0.055f : 0.03f) * (1f - 0.15f * Save.Level(Upgrade.Spring));
                 energy = Mathf.Max(0f, energy - drain * dt);
             }
 
-            if (spawned < order.Count)
+            if (def.mode == Mode.Endless || spawned < order.Count)
             {
                 spawnT -= dt;
                 if (spawnT <= 0f)
                 {
                     SpawnShip();
-                    spawnT = def.interval * (0.8f + (float)rnd.NextDouble() * 0.4f);
+                    spawnT = SpawnInterval * (0.8f + (float)rnd.NextDouble() * 0.4f);
                 }
+            }
+
+            // ghosts hunt the nearest living boat
+            foreach (var g in ships)
+            {
+                if (g.kind != ShipKind.Ghost || !g.Active) continue;
+                Ship best = null; float bd = float.MaxValue;
+                foreach (var s in ships)
+                {
+                    if (!s.Friendly || !s.Active) continue;
+                    float d = (s.pos - g.pos).sqrMagnitude;
+                    if (d < bd) { bd = d; best = s; }
+                }
+                g.chase = best;
             }
 
             float lm = LockMul;
@@ -445,118 +531,161 @@ namespace Lighthouse
             {
                 var s = ships[i];
                 s.lit = s.Active && InBeam(s);
-                int ev = s.Step(dt, world, lm, def.drift);
+                int ev = s.Step(dt, world, lm, def.drift, Gust);
                 // distress horn when an unlit boat is about to hit the rocks
                 s.warnT -= dt;
-                if (s.state == ShipState.Sailing && s.kind != ShipKind.Pirate && s.danger > 0.55f && s.warnT <= 0f)
+                if (s.state == ShipState.Sailing && s.Friendly && s.danger > 0.55f && s.warnT <= 0f)
                 {
                     s.warnT = 4f;
                     Sfx.I.Play("toot", 0.5f, 1f, Pan(s.pos));
                 }
-                switch (ev)
-                {
-                    case 1:
-                        if (s.kind == ShipKind.Pirate)
-                        {
-                            Pop("PIRATES SPOTTED THE HARBOUR!", s.pos, Pal.H("FF6E5A"));
-                            Sfx.I.Play("raid", 0.6f);
-                        }
-                        else
-                        {
-                            Pop("LOCKED", s.pos, Pal.H("8CFF9E"));
-                            Sfx.I.Play("chime", 0.6f, 1f, Pan(s.pos));
-                        }
-                        break;
-                    case 2:
-                        if (s.kind == ShipKind.Pirate)
-                        {
-                            earned += s.spec.reward; pirateSunk++;
-                            Pop("PIRATES SUNK +" + s.spec.reward, s.pos, Pal.H("FFD36B"));
-                            Sfx.I.Play("crash", 0.6f, 1.1f, Pan(s.pos));
-                        }
-                        else
-                        {
-                            strikes++;
-                            Pop("WRECKED!", s.pos, Pal.H("FF5A4A"));
-                            Sfx.I.Play("crash", 1f, 1f, Pan(s.pos));
-                            Haptics.Buzz();
-                            shakeT = 0.4f;
-                        }
-                        break;
-                    case 3:
-                        if (s.kind == ShipKind.Pirate)
-                        {
-                            strikes++;
-                            earned = Mathf.Max(0, earned - 20);
-                            Pop("HARBOUR RAIDED! -20", s.pos, Pal.H("FF5A4A"));
-                            Sfx.I.Play("raid", 1f);
-                            Haptics.Buzz();
-                            shakeT = 0.3f;
-                        }
-                        else
-                        {
-                            saved++;
-                            earned += s.spec.reward;
-                            Pop("SAFE +" + s.spec.reward, s.pos, Pal.H("FFD36B"));
-                            Sfx.I.Play("bell", 0.55f, 1f, Pan(s.pos));
-                        }
-                        break;
-                    case 5:
-                        Pop("LOST THE LIGHT", s.pos, Pal.H("FFB060"));
-                        Sfx.I.Play("toot", 0.4f, 0.8f, Pan(s.pos));
-                        break;
-                    case 4:
-                        Pop(s.kind == ShipKind.Pirate ? "The pirates slipped away" : "Lost at sea", s.pos, new Color(0.8f, 0.85f, 0.95f));
-                        break;
-                }
-            }
-
-            if (def.storm)
-            {
-                stormT -= dt;
-                if (stormT <= 0f)
-                {
-                    stormT = 6f + Random.value * 8f;
-                    flashT = 0.45f;
-                    Sfx.I.Play("thunder", 0.55f + Random.value * 0.3f, 0.85f + Random.value * 0.3f);
-                }
+                HandleEvent(s, ev);
             }
 
             if (strikes >= 3) { EndNight(false); return; }
 
-            bool anyActive = false;
-            foreach (var s in ships) if (s.Active || s.state == ShipState.Wrecked) { anyActive = true; break; }
-            if (spawned >= order.Count && !anyActive)
+            if (def.mode != Mode.Endless)
             {
-                endT += dt;
-                if (endT > 1f) EndNight(true);
+                bool anyActive = false;
+                foreach (var s in ships) if (s.Active || s.state == ShipState.Wrecked) { anyActive = true; break; }
+                if (spawned >= order.Count && !anyActive)
+                {
+                    endT += dt;
+                    if (endT > 1f) EndNight(true);
+                }
             }
         }
 
+        void HandleEvent(Ship s, int ev)
+        {
+            switch (ev)
+            {
+                case 1:
+                    if (s.kind == ShipKind.Pirate) { Pop("PIRATES SPOTTED THE HARBOUR!", s.pos, Pal.H("FF6E5A")); Sfx.I.Play("raid", 0.6f); }
+                    else { Pop("LOCKED", s.pos, Pal.H("8CFF9E")); Sfx.I.Play("chime", 0.6f, 1f, Pan(s.pos)); }
+                    break;
+                case 2:
+                    if (s.kind == ShipKind.Pirate)
+                    {
+                        earned += s.spec.reward; pirateSunk++;
+                        Pop("PIRATES SUNK +" + s.spec.reward, s.pos, Pal.H("FFD36B"));
+                        Sfx.I.Play("crash", 0.6f, 1.1f, Pan(s.pos));
+                    }
+                    else
+                    {
+                        Strike(s.spec.strikes, s.pos);
+                        Pop(s.spec.strikes > 1 ? "THE LINER IS LOST! (2 WRECKS)" : "WRECKED!", s.pos, Pal.H("FF5A4A"));
+                        Sfx.I.Play("crash", 1f, s.kind == ShipKind.Liner ? 0.7f : 1f, Pan(s.pos));
+                    }
+                    break;
+                case 3:
+                    if (s.kind == ShipKind.Pirate)
+                    {
+                        Strike(1, s.pos);
+                        earned = Mathf.Max(0, earned - 20);
+                        Pop("HARBOUR RAIDED! -20", s.pos, Pal.H("FF5A4A"));
+                        Sfx.I.Play("raid", 1f);
+                    }
+                    else
+                    {
+                        saved++;
+                        int rw = s.spec.reward;
+                        if (s.kind == ShipKind.Rescue && !s.picked) rw = 10;
+                        if (s.kind == ShipKind.Rescue && s.picked) rescued++;
+                        earned += rw;
+                        Pop("SAFE +" + rw, s.pos, Pal.H("FFD36B"));
+                        Sfx.I.Play("bell", 0.55f, 1f, Pan(s.pos));
+                    }
+                    break;
+                case 4:
+                    if (s.kind != ShipKind.Ghost)
+                        Pop(s.kind == ShipKind.Pirate ? "The pirates slipped away" : "Lost at sea", s.pos, new Color(0.8f, 0.85f, 0.95f));
+                    break;
+                case 5:
+                    Pop("LOST THE LIGHT", s.pos, Pal.H("FFB060"));
+                    Sfx.I.Play("toot", 0.4f, 0.8f, Pan(s.pos));
+                    break;
+                case 6:
+                    Pop("SAILOR SAVED!", s.pos, Pal.H("8CFF9E"));
+                    Sfx.I.Play("chime", 0.7f, 1.2f, Pan(s.pos));
+                    break;
+                case 7:
+                    ghostsBanished++;
+                    earned += s.spec.reward;
+                    Pop("GHOST BANISHED +" + s.spec.reward, s.pos, Pal.H("A8FFD0"));
+                    Sfx.I.Play("bell", 0.5f, 1.5f, Pan(s.pos));
+                    break;
+                case 8:
+                    Pop("CURSED! IT DRIFTS TO THE ROCKS", s.pos, Pal.H("7CFFB0"));
+                    Sfx.I.Play("ghost", 0.7f, 1f, Pan(s.pos));
+                    break;
+                case 9:
+                    Strike(1, s.sailor);
+                    Pop("SAILOR LOST", s.sailor, Pal.H("FF5A4A"));
+                    Sfx.I.Play("fail", 0.4f, 1.2f, Pan(s.sailor));
+                    break;
+            }
+        }
+
+        int Score => saved * 100 + pirateSunk * 50 + ghostsBanished * 50 + rescued * 100;
+
         void EndNight(bool won)
         {
-            if (won)
+            float quarters = 1f + 0.1f * Save.Level(Upgrade.Quarters);
+            lastBest = false;
+            wearDone = 0;
+            if (CurMode != Mode.Daily)
             {
-                lastStars = strikes == 0 ? 3 : strikes == 1 ? 2 : 1;
-                lastReward = earned + lastStars * 15;
-                Save.SubmitStars(night, lastStars);
-                Save.Coins += lastReward;
-                Sfx.I.Play("dawn", 0.8f);
-                state = State.Dawn;
+                wearDone = Mathf.RoundToInt((6f + (def.storm ? 5f : 0f) + 2f * strikes) * (1f - 0.15f * Save.Level(Upgrade.Workshop)));
+                Save.LampCond -= wearDone;
             }
-            else
+            switch (CurMode)
             {
-                lastStars = 0;
-                lastReward = earned / 2;
-                Save.Coins += lastReward;
-                Sfx.I.Play("fail", 0.8f);
-                state = State.Failed;
+                case Mode.Campaign:
+                    if (won)
+                    {
+                        lastStars = strikes == 0 ? 3 : strikes == 1 ? 2 : 1;
+                        lastReward = Mathf.RoundToInt((earned + lastStars * 15) * quarters);
+                        Save.SubmitStars(night, lastStars);
+                    }
+                    else { lastStars = 0; lastReward = earned / 2; }
+                    PublishLbSoon();
+                    break;
+                case Mode.Endless:
+                    lastScore = saved;
+                    lastReward = Mathf.RoundToInt(earned * quarters);
+                    if (saved > Save.EndlessBest) { Save.EndlessBest = saved; lastBest = true; }
+                    PublishLbSoon();
+                    won = false;
+                    break;
+                case Mode.Daily:
+                    lastScore = Score + (won ? (3 - strikes) * 250 : 0);
+                    lastReward = Mathf.RoundToInt(earned * 0.5f);
+                    lastBest = lastScore > Save.DailyBest(Levels.DayKey);
+                    Save.SubmitDaily(Levels.DayKey, lastScore);
+                    lastStars = won ? (strikes == 0 ? 3 : strikes == 1 ? 2 : 1) : 0;
+                    PublishLbSoon();
+                    break;
             }
+            Save.Coins += lastReward;
+            Sfx.I.Play(won ? "dawn" : "fail", 0.8f);
+            state = won ? State.Dawn : State.Failed;
             Sfx.I.storm = false;
+            world.SetStorm(false);
             steerFinger = -1;
         }
 
         // ---------------- frame ----------------
+
+        float SkyPhase
+        {
+            get
+            {
+                if (def == null || state != State.Playing && state != State.Paused) return 0.5f;
+                if (def.mode == Mode.Endless) return Mathf.Lerp(0.2f, 0.8f, Mathf.PingPong(playT / 180f, 1f));
+                return Mathf.Clamp01(spawned / (float)Mathf.Max(1, order.Count) * 0.9f + playT * 0.002f);
+            }
+        }
 
         void Update()
         {
@@ -569,8 +698,9 @@ namespace Lighthouse
             if (playing) UpdatePlaying(dt);
             UpdateBeam(dt, playing);
             world.Tick(dt, Time.time, playing);
+            NetPump();
 
-            bool foggy = def != null && def.fog > 0;
+            bool foggy = world.fogs.Count > 0;
             for (int i = ships.Count - 1; i >= 0; i--)
             {
                 var s = ships[i];
@@ -585,19 +715,23 @@ namespace Lighthouse
                 if (popups[i].t > 1.6f) popups.RemoveAt(i);
             }
 
-            // dawn glow on the win screen, lightning in storms
-            float dawnK = state == State.Dawn ? 1f : 0f;
+            // sky: dusk -> deep night -> first light, dawn glow on the win screen, lightning in storms
+            var reg = def != null ? def.Region : Levels.Regions[0];
+            float ph = SkyPhase;
+            float duskK = ph < 0.15f ? 1f - ph / 0.15f : ph > 0.88f ? (ph - 0.88f) / 0.12f * 0.8f : 0f;
+            float dawnK = state == State.Dawn || state == State.Ending ? 1f : 0f;
             float flash = 0f;
             if (flashT > 0f)
             {
                 flashT -= dt;
                 flash = (flashT > 0.35f || (flashT > 0.12f && flashT < 0.22f)) ? 1f : 0f;
             }
-            Color bg = Color.Lerp(Pal.H("060B16"), Pal.H("3A3050"), dawnK);
+            Color bg = Color.Lerp(Color.Lerp(reg.sky, reg.dusk, duskK), Pal.H("4A3A58"), dawnK);
             cam.backgroundColor = Color.Lerp(cam.backgroundColor, bg, dt * 1.2f);
-            RenderSettings.ambientLight = Color.Lerp(RenderSettings.ambientLight, Color.Lerp(new Color(0.10f, 0.13f, 0.22f), new Color(0.45f, 0.36f, 0.38f), dawnK), dt * 1.2f);
+            Color amb = Color.Lerp(reg.ambient, reg.ambient * 1.8f + new Color(0.05f, 0.02f, 0.02f), Mathf.Max(duskK * 0.6f, 0f));
+            RenderSettings.ambientLight = Color.Lerp(RenderSettings.ambientLight, Color.Lerp(amb, new Color(0.45f, 0.36f, 0.38f), dawnK), dt * 1.2f);
             moon.intensity = Mathf.Lerp(0.35f, 0.9f, dawnK) + flash * 2.2f;
-            moon.color = Color.Lerp(new Color(0.55f, 0.65f, 1f), new Color(1f, 0.72f, 0.55f), dawnK);
+            moon.color = Color.Lerp(reg.moon, new Color(1f, 0.72f, 0.55f), dawnK);
 
             PlaceCamera(dt);
             RenderSettings.fogColor = cam.backgroundColor;
@@ -623,8 +757,9 @@ namespace Lighthouse
             {
                 case State.Playing: Pause(); break;
                 case State.Paused: state = State.Playing; break;
-                case State.Nights: case State.Shop: case State.Settings: state = State.Title; break;
+                case State.Nights: case State.Shop: case State.Settings: case State.Logbook: case State.Ranks: state = State.Title; break;
                 case State.Intro: case State.Dawn: case State.Failed: GoMenu(); break;
+                case State.Ending: Save.EndingSeen = true; GoMenu(); break;
                 case State.Title: Application.Quit(); break;
             }
         }
@@ -635,6 +770,8 @@ namespace Lighthouse
             ships.Clear();
             popups.Clear();
             Sfx.I.storm = false;
+            world.SetStorm(false);
+            if (def != null && def.mode != Mode.Campaign) { def = Levels.Nights[night]; world.BuildNight(def); }
             state = State.Title;
         }
     }

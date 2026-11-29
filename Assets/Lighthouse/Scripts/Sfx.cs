@@ -184,6 +184,34 @@ namespace Lighthouse
                 return x * env * 0.3f;
             });
 
+            // Whale: low rising moan with a breathy blow
+            float wb = 0f;
+            Synth("whale", 2.4f, t =>
+            {
+                float f = 70f + 90f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 2.2f));
+                float env = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 2.4f));
+                wb += (N() - wb) * 0.2f;
+                float blow = t < 0.5f ? wb * (1f - t / 0.5f) * 0.6f : 0f;
+                return (Mathf.Sin(TAU * f * t) + 0.3f * Mathf.Sin(TAU * f * 2.01f * t)) * env * 0.35f + blow;
+            });
+
+            // Ghost: detuned eerie chord swelling and fading
+            Synth("ghost", 2.2f, t =>
+            {
+                float env = Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 2.2f));
+                float s = Mathf.Sin(TAU * 440f * t) + Mathf.Sin(TAU * 446f * t) + 0.7f * Mathf.Sin(TAU * 523f * t * (1f + 0.01f * Mathf.Sin(TAU * 3f * t)));
+                return s * env * 0.12f;
+            });
+
+            // Gust: a rushing swell of wind
+            float gw = 0f, gw2 = 0f;
+            Synth("gust", 2.5f, t =>
+            {
+                gw += (N() - gw) * 0.06f;
+                gw2 += (gw - gw2) * 0.1f;
+                return gw2 * 3.5f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 2.5f));
+            });
+
             // Crank ratchet click
             Synth("crank", 0.06f, t => (N() * 0.6f + Mathf.Sin(TAU * 2400f * t) * 0.4f) * Env(t, 0.0005f, 90f) * 0.6f);
 
