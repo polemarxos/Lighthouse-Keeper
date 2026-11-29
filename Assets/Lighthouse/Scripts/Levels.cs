@@ -8,14 +8,14 @@ namespace Lighthouse
     public class ShipSpec
     {
         public string name;
-        public float speed, lockTime, radius;
+        public float speed, lockTime, radius, hold;
         public int reward;
 
         public static readonly ShipSpec[] All =
         {
-            new ShipSpec { name = "Fishing boat", speed = 1.55f, lockTime = 0.6f, radius = 0.35f, reward = 10 },
-            new ShipSpec { name = "Freighter", speed = 0.9f, lockTime = 1.8f, radius = 0.55f, reward = 25 },
-            new ShipSpec { name = "Pirate", speed = 1.3f, lockTime = 1.0f, radius = 0.4f, reward = 15 },
+            new ShipSpec { name = "Fishing boat", speed = 1.55f, lockTime = 0.6f, radius = 0.35f, hold = 6f, reward = 10 },
+            new ShipSpec { name = "Freighter", speed = 0.9f, lockTime = 1.8f, radius = 0.55f, hold = 8f, reward = 25 },
+            new ShipSpec { name = "Pirate", speed = 1.3f, lockTime = 1.0f, radius = 0.4f, hold = 99f, reward = 15 },
         };
         public static ShipSpec Of(ShipKind k) => All[(int)k];
     }
@@ -59,7 +59,7 @@ namespace Lighthouse
         public static readonly NightDef[] Nights =
         {
             new NightDef { name = "First Light", seed = 11,
-                log = "The old keeper left. The lamp is mine now. Hold the beam on a boat until it locks on, and it will find the harbour.",
+                log = "The old keeper left. The lamp is mine now. The beam shines where I look. Hold it on a boat until it locks on, and light it again now and then, or it loses its way.",
                 reefs = new[] { R(-3f, 12f, 1.2f), R(3.5f, 9f, 1.1f), R(0f, 17f, 1.3f) },
                 fishing = 4, interval = 7f, drift = 0.7f },
 

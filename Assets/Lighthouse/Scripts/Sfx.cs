@@ -175,6 +175,15 @@ namespace Lighthouse
                 return s * env * 0.32f;
             });
 
+            // Short ship's horn: distress / lost-the-light cue
+            Synth("toot", 0.9f, t =>
+            {
+                float env = Mathf.Clamp01(t / 0.04f) * Mathf.Clamp01((0.9f - t) / 0.25f);
+                float f = 220f, x = 0f;
+                for (int h = 1; h <= 5; h++) x += Mathf.Sin(TAU * f * h * t) / h;
+                return x * env * 0.3f;
+            });
+
             // Crank ratchet click
             Synth("crank", 0.06f, t => (N() * 0.6f + Mathf.Sin(TAU * 2400f * t) * 0.4f) * Env(t, 0.0005f, 90f) * 0.6f);
 

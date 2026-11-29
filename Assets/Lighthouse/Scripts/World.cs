@@ -26,6 +26,7 @@ namespace Lighthouse
     public class World : MonoBehaviour
     {
         public static Material Lit, Glow, FogMat;
+        public GameObject Tower, Gallery;
 
         public const float MinX = -8.6f, MaxX = 8.6f, MinZ = -2.6f, MaxZ = 25.5f;
         public static readonly Vector3 Lamp = new Vector3(0f, 4.3f, 0f);
@@ -38,8 +39,8 @@ namespace Lighthouse
         Mesh sea;
         Vector3[] seaBase, seaV;
         Color[] seaC;
-        const int SX = 26, SZ = 36;
-        const float SX0 = -13f, SZ0 = -7f;
+        const int SX = 44, SZ = 54;
+        const float SX0 = -22f, SZ0 = -22f;
         float waveAmp = 1f, waveTarget = 1f;
         readonly List<Renderer> buoyLights = new List<Renderer>();
         ParticleSystem rain;
@@ -78,6 +79,24 @@ namespace Lighthouse
             BuildLighthouse();
             BuildCoast();
             BuildRain();
+            BuildSky();
+        }
+
+        void BuildSky()
+        {
+            var sky = new MB();
+            var rnd = new System.Random(12);
+            for (int i = 0; i < 140; i++)
+            {
+                float yaw = (float)rnd.NextDouble() * Mathf.PI * 2f, el = Mathf.Lerp(0.04f, 1.2f, (float)rnd.NextDouble());
+                Vector3 d = new Vector3(Mathf.Sin(yaw) * Mathf.Cos(el), Mathf.Sin(el), Mathf.Cos(yaw) * Mathf.Cos(el));
+                float b = 0.25f + 0.6f * (float)rnd.NextDouble();
+                Kit.Ico(sky, Kit.TRS(d * 95f, Quaternion.identity, Vector3.one * (0.12f + 0.18f * (float)rnd.NextDouble())), 0, new Color(b, b, b * 1.1f), 0f, 0f, i);
+            }
+            Vector3 md = new Vector3(-0.45f, 0.32f, 0.84f).normalized * 90f;
+            Kit.Ico(sky, Kit.TRS(md, Quaternion.identity, Vector3.one * 4.2f), 1, new Color(0.95f, 0.92f, 0.8f), 0f, 0f, 500);
+            Kit.Ico(sky, Kit.TRS(md, Quaternion.identity, Vector3.one * 7.5f), 1, new Color(0.12f, 0.12f, 0.14f), 0f, 0f, 501);
+            MeshObj("Sky", sky.Build("sky"), Glow, transform);
         }
 
         // ---------------- static scenery ----------------
@@ -90,7 +109,7 @@ namespace Lighthouse
             seaC = new Color[quads * 6];
             var tris = new int[quads * 6];
             var rnd = new System.Random(5);
-            float cw = 26f / SX, ch = 36f / SZ;
+            float cw = 1f, ch = 1f;
             int k = 0;
             for (int z = 0; z < SZ; z++)
                 for (int x = 0; x < SX; x++)
@@ -116,8 +135,12 @@ namespace Lighthouse
             sea.colors = seaC;
             sea.triangles = tris;
             sea.RecalculateNormals();
-            sea.bounds = new Bounds(new Vector3(0, 0, 11), new Vector3(30, 4, 40));
+            sea.bounds = new Bounds(new Vector3(0, 0, 5), new Vector3(46, 4, 56));
             MeshObj("Sea", sea, Lit, transform);
+            // flat sea beyond the waves, out to where the night haze swallows it
+            var far = new MB();
+            Kit.Box(far, Kit.TRS(new Vector3(0, -0.12f, 0), Quaternion.identity, Vector3.one), new Vector3(260f, 0.02f, 260f), Pal.H("0E2A47"));
+            MeshObj("FarSea", far.Build("farsea"), Lit, transform);
         }
 
         void BuildLighthouse()
@@ -131,6 +154,8 @@ namespace Lighthouse
             // keeper's cottage
             Kit.Box(mb, Kit.TRS(new Vector3(-0.95f, 0.65f, -0.55f), Quaternion.Euler(0, 20, 0), Vector3.one), new Vector3(0.8f, 0.55f, 0.6f), Pal.H("D8D2C4"));
             Kit.Cone(mb, Kit.TRS(new Vector3(-0.95f, 0.92f, -0.55f), Quaternion.Euler(0, 65, 0), Vector3.one), 4, 0.62f, 0f, 0.4f, Pal.H("8E3B2F"), 0.05f, 2);
+            MeshObj("Rock", mb.Build("rock"), Lit, transform);
+            mb = new MB();
             // striped tower
             float y = 0.35f;
             for (int i = 0; i < 6; i++)
@@ -142,18 +167,31 @@ namespace Lighthouse
             // gallery + lamp room + roof
             Kit.Cone(mb, Kit.TRS(new Vector3(0, y, 0), Quaternion.identity, Vector3.one), 10, 0.62f, 0.62f, 0.12f, Pal.H("2B2D31"), 0.05f, 20);
             Kit.Cone(mb, Kit.TRS(new Vector3(0, y + 0.82f, 0), Quaternion.identity, Vector3.one), 10, 0.5f, 0.05f, 0.45f, Pal.H("2B2D31"), 0.05f, 21);
-            var tower = MeshObj("Lighthouse", mb.Build("lighthouse"), Lit, transform);
+            Tower = MeshObj("Tower", mb.Build("tower"), Lit, transform);
 
             // glowing lamp room
             var lamp = new MB();
             Kit.Cone(lamp, Kit.TRS(new Vector3(0, y + 0.12f, 0), Quaternion.identity, Vector3.one), 10, 0.4f, 0.4f, 0.7f, Pal.H("FFE7A3"), 0.02f, 22);
-            var lr = MeshObj("LampRoom", lamp.Build("lamp"), Lit, transform).GetComponent<Renderer>();
+            var lampGo = MeshObj("LampRoom", lamp.Build("lamp"), Lit, transform);
+            lampGo.transform.SetParent(Tower.transform, true);
+            var lr = lampGo.GetComponent<Renderer>();
             mpb.SetFloat("_Emission", 1f);
             lr.SetPropertyBlock(mpb);
             // cottage window
             var win = new MB();
             Kit.Box(win, Kit.TRS(new Vector3(-0.83f, 0.62f, -0.88f), Quaternion.Euler(0, 20, 0), Vector3.one), new Vector3(0.18f, 0.16f, 0.04f), Pal.H("FFC861"));
             MeshObj("Window", win.Build("win"), Lit, transform).GetComponent<Renderer>().SetPropertyBlock(mpb);
+
+            // the gallery you stand on in first person: iron floor ring and railing
+            var gal = new MB();
+            Kit.Cone(gal, Kit.TRS(new Vector3(0, 3.95f, 0), Quaternion.identity, Vector3.one), 16, 1.05f, 1.05f, 0.08f, Pal.H("2B2D31"), 0.05f, 40);
+            for (int i = 0; i < 16; i++)
+            {
+                float a = i * Mathf.PI * 2f / 16f;
+                Kit.Box(gal, Kit.TRS(new Vector3(Mathf.Cos(a) * 1f, 4.25f, Mathf.Sin(a) * 1f), Quaternion.identity, Vector3.one), new Vector3(0.04f, 0.55f, 0.04f), Pal.H("3A3D42"));
+            }
+            Kit.Cone(gal, Kit.TRS(new Vector3(0, 4.5f, 0), Quaternion.identity, Vector3.one), 16, 1.02f, 1.02f, 0.05f, Pal.H("3A3D42"), 0.05f, 41, false);
+            Gallery = MeshObj("Gallery", gal.Build("gallery"), Lit, transform);
         }
 
         void BuildCoast()
@@ -219,7 +257,7 @@ namespace Lighthouse
         {
             var go = new GameObject("Rain");
             go.transform.SetParent(transform, false);
-            go.transform.position = new Vector3(0, 12f, 11f);
+            go.transform.position = new Vector3(0, 12f, 4f);
             go.transform.rotation = Quaternion.Euler(90, 0, 0);
             rain = go.AddComponent<ParticleSystem>();
             rain.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
@@ -232,10 +270,10 @@ namespace Lighthouse
             main.maxParticles = 1500;
             main.simulationSpace = ParticleSystemSimulationSpace.World;
             var em = rain.emission;
-            em.rateOverTime = 600f;
+            em.rateOverTime = 900f;
             var sh = rain.shape;
             sh.shapeType = ParticleSystemShapeType.Box;
-            sh.scale = new Vector3(22f, 30f, 0.1f);
+            sh.scale = new Vector3(34f, 40f, 0.1f);
             var r = go.GetComponent<ParticleSystemRenderer>();
             r.sharedMaterial = Glow;
             r.renderMode = ParticleSystemRenderMode.Stretch;

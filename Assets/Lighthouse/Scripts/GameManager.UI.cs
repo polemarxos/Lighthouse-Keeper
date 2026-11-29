@@ -246,7 +246,7 @@ namespace Lighthouse
             if (Btn(R(VW / 2 - 220, y, 440, 100), "Sound: " + (Save.Sound ? "ON" : "OFF"))) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
             if (Btn(R(VW / 2 - 220, y + 120, 440, 100), "Vibration: " + (Save.Vibrate ? "ON" : "OFF"))) Save.Vibrate = !Save.Vibrate;
             Label(R(40, y + 270, VW - 80, 300),
-                "<b>How to play</b>\nDrag anywhere to turn the beam. Hold it on a boat until its ring fills: it locks on and sails safely home.\nBoats left in the dark drift onto the rocks. 3 wrecks and the night is lost.\nPirates (black sails): keep them OUT of the light.",
+                "<b>How to play</b>\nYou stand in the lamp room. Drag to look around: the beam shines where you look. Hold it on a boat until its ring fills: it locks on and steers for the harbour.\nA locked boat's ring slowly empties in the dark. Light it again before it runs out.\nBoats left in the dark drift onto the rocks. Listen for bells and horns. 3 wrecks and the night is lost.\nPirates (black sails): keep them OUT of the light.",
                 new GUIStyle(sText) { fontSize = F(24) }, new Color(0.85f, 0.9f, 1f));
             Label(R(0, VH - 200 - BottomInset, VW, 40), "Version " + Application.version, sSmall, new Color(1, 1, 1, 0.5f));
             if (Btn(R(VW / 2 - 160, VH - 130 - BottomInset, 320, 90), "BACK", sBtnSmall)) state = State.Title;
@@ -340,8 +340,8 @@ namespace Lighthouse
                 Label(r, p.text, ps, col);
             }
 
-            if (playT < 4f && night == 0)
-                Label(R(30, VH * 0.36f, VW - 60, 120), "Drag anywhere to turn the beam.\nHold it on a boat until the ring fills.", new GUIStyle(sText) { fontSize = F(28) }, new Color(1, 1, 1, Mathf.Clamp01(4f - playT)));
+            if (playT < 6f && night == 0)
+                Label(R(30, VH * 0.36f, VW - 60, 120), "Drag to look around: the beam shines where you look.\nHold it on a boat until the ring fills.", new GUIStyle(sText) { fontSize = F(28) }, new Color(1, 1, 1, Mathf.Clamp01(6f - playT)));
         }
 
         void DrawPause()

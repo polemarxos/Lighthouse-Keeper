@@ -2,9 +2,9 @@
 
 *Keep the light. Bring them home.*
 
-An Android game in Unity 6 where you play the last keeper on a lonely rock. Each night, boats need your light to get past the reefs. Drag anywhere to turn the beam, and hold it on a boat until its ring fills: it locks on and sails safely home. Boats left in the dark drift onto the rocks, and 3 wrecks lose the night.
+An Android game in Unity 6 where you play the last keeper on a lonely rock. Each night, boats need your light to get past the reefs. You stand in the lamp room, in first person: drag to look around, and the beam shines where you look. Hold it on a boat until its ring fills: it locks on and steers for the harbour. The lock fades in the dark, so keep coming back to light it again. Boats left in the dark drift onto the rocks, and 3 wrecks lose the night.
 
-## Prototype (0.1.0)
+## Prototype (0.2.0)
 - **10 handmade nights** in the first region, the *Northern Fjords*, each with its own reef layout and keeper's log entry.
 - **Ships**: fishing boats (fast, quick lock), freighters (slow, long lock), **pirates** (black sails: keep them out of the light, because once locked they raid the harbour).
 - **Fog banks** hide boats until the beam finds them. **Icebergs** drift with the current.
@@ -12,12 +12,12 @@ An Android game in Unity 6 where you play the last keeper on a lonely rock. Each
 - **Two lenses**: WIDE catches more boats, NARROW locks them faster.
 - **Upgrades** between nights: Brighter Lamp, Wider Lens, Smooth Gears, Strong Spring, Foghorn (stops nearby boats for 3 s).
 - 1–3 stars per night, coins at dawn (half pay if the night is lost).
-- Portrait, top-down, one-handed. Everything is procedural (low-poly meshes and synthesised sound), so the only asset is the app icon.
+- First person from the lamp room, portrait, one-handed. A bell rings where a new boat appears, and a horn sounds from boats about to hit the rocks. Everything is procedural (low-poly meshes and synthesised sound), so the only asset is the app icon.
 
 ## Controls
 | Touch | Keyboard (editor) |
 |---|---|
-| Drag anywhere: the beam turns toward your finger | A / D or ← / → |
+| Drag: look around (the beam follows your view) | A / D or ← / → |
 | CRANK button (storm nights) | Space |
 | WIDE / NARROW lens button | Tab |
 | FOGHORN button (after buying it) | H |

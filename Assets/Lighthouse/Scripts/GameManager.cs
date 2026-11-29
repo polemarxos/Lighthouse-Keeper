@@ -71,7 +71,12 @@ namespace Lighthouse
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.10f, 0.13f, 0.22f);
-            RenderSettings.fog = false;
+            // night haze: the sea fades into the sky, so there is no hard edge to the world
+            RenderSettings.fog = true;
+            RenderSettings.fogMode = FogMode.Linear;
+            RenderSettings.fogStartDistance = 16f;
+            RenderSettings.fogEndDistance = 52f;
+            RenderSettings.fogColor = Pal.H("060B16");
 
             moon = new GameObject("Moon").AddComponent<Light>();
             moon.type = LightType.Directional;
@@ -83,7 +88,9 @@ namespace Lighthouse
             gameObject.AddComponent<Sfx>();
             world = new GameObject("World").AddComponent<World>();
             world.Init();
+            world.Tower.SetActive(false); // first person: we stand inside it
             BuildBeam();
+            halo.gameObject.SetActive(false); // we are standing inside the lamp room
             shipRoot = new GameObject("Ships").transform;
 
             var hr = new GameObject("HornRing");
@@ -109,28 +116,24 @@ namespace Lighthouse
         // ---------------- camera ----------------
 
         int fitW, fitH;
+        public static readonly Vector3 Eye = new Vector3(0f, 4.75f, 0f);
+        float lookPitch = 16f, targetYaw;
+
+        /// <summary>First person from the lamp room: about 50 degrees across, whatever the screen shape.</summary>
         void FitCamera()
         {
             fitW = Screen.width; fitH = Screen.height;
-            cam.transform.position = new Vector3(0f, 26f, -9.5f);
-            cam.transform.LookAt(new Vector3(0f, 0f, 10.8f));
-            Vector3[] pts =
-            {
-                new Vector3(World.MinX, 0, -0.5f), new Vector3(World.MaxX, 0, -0.5f),
-                new Vector3(World.MinX, 0, World.MaxZ), new Vector3(World.MaxX, 0, World.MaxZ),
-                new Vector3(0, 0, World.MinZ), new Vector3(0, 0, World.MaxZ + 0.5f),
-            };
-            for (float fov = 25f; fov <= 110f; fov += 0.5f)
-            {
-                cam.fieldOfView = fov;
-                bool ok = true;
-                foreach (var p in pts)
-                {
-                    var v = cam.WorldToViewportPoint(p);
-                    if (v.x < 0.01f || v.x > 0.99f || v.y < 0.10f || v.y > 0.88f) { ok = false; break; }
-                }
-                if (ok) break;
-            }
+            float aspect = Mathf.Max(0.3f, (float)Screen.width / Mathf.Max(1, Screen.height));
+            float v = 2f * Mathf.Atan(Mathf.Tan(25f * Mathf.Deg2Rad) / aspect) * Mathf.Rad2Deg;
+            cam.fieldOfView = Mathf.Clamp(v, 45f, 80f);
+        }
+
+        void PlaceCamera(float dt)
+        {
+            Vector3 shake = Vector3.zero;
+            if (shakeT > 0f) { shakeT -= dt; shake = Random.insideUnitSphere * 0.12f * shakeT; }
+            cam.transform.position = Eye + shake;
+            cam.transform.rotation = Quaternion.Euler(lookPitch, beamYaw, 0f);
         }
 
         // ---------------- the beam ----------------
@@ -161,7 +164,7 @@ namespace Lighthouse
         float BaseHalf => 10f + 1.5f * Save.Level(Upgrade.Lens);
         float HalfAngle => def != null && def.lens ? (narrow ? BaseHalf * 0.6f : BaseHalf * 1.45f) : BaseHalf;
         float LockMul => (1f + 0.15f * Save.Level(Upgrade.Lamp)) * (def != null && def.lens ? (narrow ? 1.6f : 0.75f) : 1f) * Mathf.Lerp(0.5f, 1f, beamPower);
-        float TurnSpeed => 115f + 30f * Save.Level(Upgrade.Gears);
+        float TurnSpeed => 150f + 35f * Save.Level(Upgrade.Gears);
 
         void RebuildBeam(float half)
         {
@@ -176,15 +179,27 @@ namespace Lighthouse
             void Layer(float h, float a0)
             {
                 int o = v.Count;
-                v.Add(Vector3.zero); c.Add(new Color(1f, 0.92f, 0.7f, a0));
-                for (int i = 0; i <= seg; i++)
+                v.Add(Vector3.zero); c.Add(new Color(1f, 0.92f, 0.7f, a0 * 0.05f));
+                const float mid = 0.28f;
+                for (int ring = 0; ring < 2; ring++)
                 {
-                    float u = i / (float)seg * 2f - 1f;
-                    float a = u * h * Mathf.Deg2Rad;
-                    v.Add(new Vector3(Mathf.Sin(a) * L, -drop, Mathf.Cos(a) * L));
-                    c.Add(new Color(1f, 0.92f, 0.7f, a0 * 0.12f * (1f - u * u)));
+                    float len = ring == 0 ? L * mid : L;
+                    float y = ring == 0 ? -drop * mid : -drop;
+                    for (int i = 0; i <= seg; i++)
+                    {
+                        float u = i / (float)seg * 2f - 1f;
+                        float a = u * h * Mathf.Deg2Rad;
+                        v.Add(new Vector3(Mathf.Sin(a) * len, y, Mathf.Cos(a) * len));
+                        c.Add(new Color(1f, 0.92f, 0.7f, a0 * (ring == 0 ? 0.55f : 0.1f) * (1f - u * u)));
+                    }
                 }
-                for (int i = 0; i < seg; i++) { t.Add(o); t.Add(o + 1 + i); t.Add(o + 2 + i); }
+                int r0 = o + 1, r1 = o + 2 + seg;
+                for (int i = 0; i < seg; i++)
+                {
+                    t.Add(o); t.Add(r0 + i); t.Add(r0 + i + 1);
+                    t.Add(r0 + i); t.Add(r1 + i); t.Add(r1 + i + 1);
+                    t.Add(r0 + i); t.Add(r1 + i + 1); t.Add(r0 + i + 1);
+                }
             }
             Layer(half, 0.32f);
             Layer(half * 0.45f, 0.28f);
@@ -202,13 +217,25 @@ namespace Lighthouse
 
             if (interactive)
             {
-                if (TryAim(out float target)) beamYaw = Mathf.MoveTowardsAngle(beamYaw, target, TurnSpeed * dt);
+                if (TryDrag(out Vector2 d))
+                {
+                    targetYaw += d.x / Mathf.Max(1, Screen.width) * 110f;
+                    lookPitch = Mathf.Clamp(lookPitch - d.y / Mathf.Max(1, Screen.height) * 70f, 4f, 55f);
+                }
                 float kb = 0f;
                 if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) kb -= 1f;
                 if (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow)) kb += 1f;
-                beamYaw += kb * TurnSpeed * dt;
+                targetYaw += kb * TurnSpeed * dt;
+                // the heavy lens turns at most TurnSpeed (Smooth Gears upgrade)
+                beamYaw = Mathf.MoveTowardsAngle(beamYaw, targetYaw, TurnSpeed * dt);
+                targetYaw = beamYaw + Mathf.Clamp(Mathf.DeltaAngle(beamYaw, targetYaw), -120f, 120f);
             }
-            else beamYaw += dt * 22f; // menus: the lamp just turns
+            else
+            {
+                beamYaw += dt * 14f; // menus: the lamp slowly turns
+                targetYaw = beamYaw;
+                lookPitch = Mathf.MoveTowards(lookPitch, 14f, dt * 10f);
+            }
 
             // power: clockwork + storm flicker
             float power = 1f;
@@ -218,7 +245,7 @@ namespace Lighthouse
             beamPower = Mathf.MoveTowards(beamPower, power, dt * 6f);
 
             beamT.rotation = Quaternion.Euler(0f, beamYaw, 0f);
-            spot.transform.localRotation = Quaternion.Euler(Mathf.Atan2(World.Lamp.y, 11f) * Mathf.Rad2Deg, 0f, 0f);
+            spot.transform.localRotation = Quaternion.Euler(Mathf.Clamp(lookPitch + 4f, 9f, 40f), 0f, 0f); // the light pool follows your gaze
             spot.spotAngle = Mathf.Clamp(half * 2.6f, 12f, 90f);
             spot.intensity = 6f * beamPower;
             beamR.enabled = beamPower > 0.02f;
@@ -249,27 +276,29 @@ namespace Lighthouse
             return true;
         }
 
-        bool TryAim(out float yaw)
+        Vector2 lastMouse;
+
+        /// <summary>How far the looking finger moved this frame, in pixels.</summary>
+        bool TryDrag(out Vector2 d)
         {
-            yaw = beamYaw;
-            Vector2 sp;
+            d = Vector2.zero;
             if (steerFinger >= 0)
             {
-                bool found = false; sp = Vector2.zero;
                 for (int i = 0; i < Input.touchCount; i++)
                 {
                     var tc = Input.GetTouch(i);
-                    if (tc.fingerId == steerFinger) { sp = tc.position; found = true; break; }
+                    if (tc.fingerId == steerFinger && tc.phase == TouchPhase.Moved) { d = tc.deltaPosition; return true; }
                 }
-                if (!found) return false;
+                return false;
             }
-            else if (mouseSteer && Input.touchCount == 0 && Input.GetMouseButton(0)) sp = Input.mousePosition;
-            else return false;
-
-            if (!ScreenToSea(sp, out var w)) return false;
-            if (w.x * w.x + w.z * w.z < 0.6f) return false;
-            yaw = Mathf.Atan2(w.x, w.z) * Mathf.Rad2Deg;
-            return true;
+            if (mouseSteer && Input.touchCount == 0 && Input.GetMouseButton(0))
+            {
+                Vector2 m = Input.mousePosition;
+                d = m - lastMouse;
+                lastMouse = m;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>HUD buttons work on touch-down with any finger, so you can crank while steering.</summary>
@@ -292,6 +321,7 @@ namespace Lighthouse
                 {
                     Vector2 g = new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y);
                     mouseSteer = !HudPress(g);
+                    lastMouse = Input.mousePosition;
                 }
                 if (!Input.GetMouseButton(0)) mouseSteer = false;
             }
@@ -358,7 +388,7 @@ namespace Lighthouse
             spawnT = 1.5f; playT = 0f; energy = 1f; hornCD = 0f; endT = 0f;
             stormT = 4f + Random.value * 4f; flashT = 0f;
             narrow = false;
-            beamYaw = 0f;
+            beamYaw = 0f; targetYaw = 0f; lookPitch = 16f;
             Sfx.I.storm = def.storm;
             state = State.Intro;
         }
@@ -370,7 +400,17 @@ namespace Lighthouse
             if (rnd.NextDouble() < 0.7) p = new Vector2(-6.5f + (float)rnd.NextDouble() * 13f, World.MaxZ - 0.2f);
             else p = new Vector2(rnd.NextDouble() < 0.5 ? World.MinX + 0.2f : World.MaxX - 0.2f, 13f + (float)rnd.NextDouble() * 9f);
             int h = p.x < -0.5f ? 0 : p.x > 0.5f ? 1 : rnd.Next(2);
-            ships.Add(new Ship(kind, p, h, shipRoot, mpb));
+            var ship = new Ship(kind, p, h, shipRoot, mpb) { holdMul = 1f + 0.1f * Save.Level(Upgrade.Lamp) };
+            ships.Add(ship);
+            // a distant bell tells you where a new boat appeared
+            if (kind != ShipKind.Pirate) Sfx.I.Play("bell", 0.28f, 0.7f, Pan(p));
+        }
+
+        /// <summary>Stereo pan for something at sea, relative to where you are looking.</summary>
+        float Pan(Vector2 p)
+        {
+            float yaw = Mathf.Atan2(p.x, p.y) * Mathf.Rad2Deg;
+            return Mathf.Clamp(Mathf.DeltaAngle(beamYaw, yaw) / 90f, -1f, 1f);
         }
 
         void Pop(string text, Vector2 at, Color col)
@@ -406,6 +446,13 @@ namespace Lighthouse
                 var s = ships[i];
                 s.lit = s.Active && InBeam(s);
                 int ev = s.Step(dt, world, lm, def.drift);
+                // distress horn when an unlit boat is about to hit the rocks
+                s.warnT -= dt;
+                if (s.state == ShipState.Sailing && s.kind != ShipKind.Pirate && s.danger > 0.55f && s.warnT <= 0f)
+                {
+                    s.warnT = 4f;
+                    Sfx.I.Play("toot", 0.5f, 1f, Pan(s.pos));
+                }
                 switch (ev)
                 {
                     case 1:
@@ -417,7 +464,7 @@ namespace Lighthouse
                         else
                         {
                             Pop("LOCKED", s.pos, Pal.H("8CFF9E"));
-                            Sfx.I.Play("chime", 0.6f, 1f, s.pos.x / 9f);
+                            Sfx.I.Play("chime", 0.6f, 1f, Pan(s.pos));
                         }
                         break;
                     case 2:
@@ -425,13 +472,13 @@ namespace Lighthouse
                         {
                             earned += s.spec.reward; pirateSunk++;
                             Pop("PIRATES SUNK +" + s.spec.reward, s.pos, Pal.H("FFD36B"));
-                            Sfx.I.Play("crash", 0.6f, 1.1f, s.pos.x / 9f);
+                            Sfx.I.Play("crash", 0.6f, 1.1f, Pan(s.pos));
                         }
                         else
                         {
                             strikes++;
                             Pop("WRECKED!", s.pos, Pal.H("FF5A4A"));
-                            Sfx.I.Play("crash", 1f, 1f, s.pos.x / 9f);
+                            Sfx.I.Play("crash", 1f, 1f, Pan(s.pos));
                             Haptics.Buzz();
                             shakeT = 0.4f;
                         }
@@ -451,8 +498,12 @@ namespace Lighthouse
                             saved++;
                             earned += s.spec.reward;
                             Pop("SAFE +" + s.spec.reward, s.pos, Pal.H("FFD36B"));
-                            Sfx.I.Play("bell", 0.55f, 1f, s.pos.x / 9f);
+                            Sfx.I.Play("bell", 0.55f, 1f, Pan(s.pos));
                         }
+                        break;
+                    case 5:
+                        Pop("LOST THE LIGHT", s.pos, Pal.H("FFB060"));
+                        Sfx.I.Play("toot", 0.4f, 0.8f, Pan(s.pos));
                         break;
                     case 4:
                         Pop(s.kind == ShipKind.Pirate ? "The pirates slipped away" : "Lost at sea", s.pos, new Color(0.8f, 0.85f, 0.95f));
@@ -548,12 +599,8 @@ namespace Lighthouse
             moon.intensity = Mathf.Lerp(0.35f, 0.9f, dawnK) + flash * 2.2f;
             moon.color = Color.Lerp(new Color(0.55f, 0.65f, 1f), new Color(1f, 0.72f, 0.55f), dawnK);
 
-            if (shakeT > 0f)
-            {
-                shakeT -= dt;
-                cam.transform.position = new Vector3(0f, 26f, -9.5f) + Random.insideUnitSphere * 0.25f * shakeT;
-            }
-            else if (fitW == Screen.width) cam.transform.position = new Vector3(0f, 26f, -9.5f);
+            PlaceCamera(dt);
+            RenderSettings.fogColor = cam.backgroundColor;
 
             if (hornRingT >= 0f)
             {

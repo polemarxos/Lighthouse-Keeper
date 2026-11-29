@@ -15,14 +15,14 @@ namespace Lighthouse
         public ShipSpec spec;
         public ShipState state;
         public Vector2 pos, dir;
-        public float progress, stun, stateT, danger;
+        public float progress, stun, stateT, danger, lockLeft, holdMul = 1f, warnT;
         public bool lit, hidden;
         public int harbour;
         public bool scored;
 
         GameObject go, ringGo;
         Transform body;
-        Renderer hull, lantern;
+        Renderer hull, lantern, glow;
         LineRenderer ring;
         const int RingSeg = 32;
 
@@ -88,6 +88,12 @@ namespace Lighthouse
                 mpb.Clear();
                 mpb.SetFloat("_Emission", 1f);
                 lantern.SetPropertyBlock(mpb);
+                // soft additive halo so lanterns read from far away in first person
+                var gm = new MB();
+                Kit.Ico(gm, Matrix4x4.identity, 1, new Color(0.5f, 0.38f, 0.16f), 0f, 0f, 1);
+                var g = World.MeshObj("Glow", gm.Build("lglow"), World.Glow, l.transform);
+                g.transform.localScale = Vector3.one * 0.32f;
+                glow = g.GetComponent<Renderer>();
             }
 
             ringGo = new GameObject("Ring");
@@ -95,7 +101,7 @@ namespace Lighthouse
             ring = ringGo.AddComponent<LineRenderer>();
             ring.sharedMaterial = World.Glow;
             ring.useWorldSpace = false;
-            ring.widthMultiplier = 0.09f;
+            ring.widthMultiplier = 0.15f;
             ring.numCapVertices = 2;
             ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ring.receiveShadows = false;
@@ -114,7 +120,7 @@ namespace Lighthouse
             return new Vector2(Mathf.Cos(a), Mathf.Sin(a));
         }
 
-        /// <summary>Returns an event: 0 none, 1 locked, 2 wrecked, 3 arrived, 4 lost at sea.</summary>
+        /// <summary>Returns an event: 0 none, 1 locked, 2 wrecked, 3 arrived, 4 lost at sea, 5 lock faded.</summary>
         public int Step(float dt, World w, float lockMul, float drift)
         {
             stateT += dt;
@@ -167,11 +173,23 @@ namespace Lighthouse
                     progress = 1f;
                     state = kind == ShipKind.Pirate ? ShipState.Raiding : ShipState.Locked;
                     stateT = 0f;
+                    lockLeft = spec.hold * holdMul;
                     return 1;
                 }
             }
             else
             {
+                // a locked boat needs the light now and then, or it loses its way again
+                if (state == ShipState.Locked)
+                {
+                    if (lit) lockLeft = spec.hold * holdMul;
+                    else lockLeft -= dt;
+                    if (lockLeft <= 0f)
+                    {
+                        state = ShipState.Sailing; stateT = 0f; progress = 0.35f;
+                        return 5;
+                    }
+                }
                 // guided: seek the harbour, slide around every rock
                 Vector2 want = toH / Mathf.Max(0.01f, distH);
                 Vector2 avoid = Vector2.zero;
@@ -239,6 +257,7 @@ namespace Lighthouse
             hidden = fogHides && !lit && state == ShipState.Sailing;
             hull.enabled = !hidden;
             if (lantern != null) lantern.enabled = !hidden && state != ShipState.Wrecked;
+            if (glow != null) glow.enabled = lantern.enabled;
 
             // lock / danger ring
             ringGo.transform.position = new Vector3(pos.x, y + 0.15f, pos.y);
@@ -246,7 +265,14 @@ namespace Lighthouse
             Color c; float fill;
             if (state == ShipState.Sailing && progress > 0.01f) { c = new Color(1f, 0.85f, 0.35f, 0.95f); fill = progress; }
             else if (state == ShipState.Sailing && danger > 0f && !hidden) { c = new Color(1f, 0.25f, 0.2f, (0.35f + 0.5f * Mathf.Abs(Mathf.Sin(t * 8f))) * danger); fill = 1f; }
-            else if (state == ShipState.Locked && stateT < 0.8f) { c = new Color(0.4f, 1f, 0.55f, 1f - stateT / 0.8f); fill = 1f; rr += stateT * 0.6f; }
+            else if (state == ShipState.Locked)
+            {
+                float k = Mathf.Clamp01(lockLeft / (spec.hold * holdMul));
+                bool blink = k < 0.35f && Mathf.Repeat(t, 0.4f) < 0.2f;
+                c = Color.Lerp(new Color(1f, 0.55f, 0.2f, 0.95f), new Color(0.4f, 1f, 0.55f, 0.9f), k * 1.6f);
+                if (blink) c.a = 0.25f;
+                fill = Mathf.Max(0.02f, k);
+            }
             else if (state == ShipState.Raiding) { c = new Color(1f, 0.2f, 0.15f, 0.45f + 0.35f * Mathf.Sin(t * 6f)); fill = 1f; }
             else { ring.positionCount = 0; return; }
             int n = Mathf.Max(2, Mathf.CeilToInt(RingSeg * fill) + 1);
