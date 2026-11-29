@@ -67,15 +67,15 @@ namespace Lighthouse
             cam.clearFlags = CameraClearFlags.SolidColor;
             cam.backgroundColor = Pal.H("060B16");
             cam.nearClipPlane = 0.3f;
-            cam.farClipPlane = 120f;
+            cam.farClipPlane = 400f;
 
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.10f, 0.13f, 0.22f);
             // night haze: the sea fades into the sky, so there is no hard edge to the world
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogStartDistance = 16f;
-            RenderSettings.fogEndDistance = 52f;
+            RenderSettings.fogStartDistance = 45f;
+            RenderSettings.fogEndDistance = 165f;
             RenderSettings.fogColor = Pal.H("060B16");
 
             moon = new GameObject("Moon").AddComponent<Light>();
@@ -88,7 +88,7 @@ namespace Lighthouse
             gameObject.AddComponent<Sfx>();
             world = new GameObject("World").AddComponent<World>();
             world.Init();
-            world.Tower.SetActive(false); // first person: we stand inside it
+            world.LampTop.SetActive(false); // first person: we stand in the lamp room
             BuildBeam();
             halo.gameObject.SetActive(false); // we are standing inside the lamp room
             shipRoot = new GameObject("Ships").transform;
@@ -98,7 +98,7 @@ namespace Lighthouse
             hornRing.sharedMaterial = World.Glow;
             hornRing.useWorldSpace = true;
             hornRing.loop = true;
-            hornRing.widthMultiplier = 0.15f;
+            hornRing.widthMultiplier = 0.4f;
             hornRing.positionCount = 0;
 
             night = FirstUnfinished();
@@ -116,8 +116,8 @@ namespace Lighthouse
         // ---------------- camera ----------------
 
         int fitW, fitH;
-        public static readonly Vector3 Eye = new Vector3(0f, 4.75f, 0f);
-        float lookPitch = 16f, targetYaw;
+        public static readonly Vector3 Eye = new Vector3(0f, 9.75f, 0f);
+        float lookPitch = 12f, targetYaw;
 
         /// <summary>First person from the lamp room: about 50 degrees across, whatever the screen shape.</summary>
         void FitCamera()
@@ -151,7 +151,7 @@ namespace Lighthouse
             spot = spotGo.AddComponent<Light>();
             spot.type = LightType.Spot;
             spot.color = new Color(1f, 0.93f, 0.75f);
-            spot.range = 40f;
+            spot.range = 160f;
             spot.shadows = LightShadows.None;
             spot.renderMode = LightRenderMode.ForcePixel;
 
@@ -171,7 +171,7 @@ namespace Lighthouse
             if (Mathf.Abs(half - beamBuiltFor) < 0.01f) return;
             beamBuiltFor = half;
             const int seg = 16;
-            const float L = 34f;
+            const float L = 34f * World.S * 1.15f;
             float drop = World.Lamp.y - 0.25f;
             var v = new List<Vector3>();
             var c = new List<Color>();
@@ -220,7 +220,7 @@ namespace Lighthouse
                 if (TryDrag(out Vector2 d))
                 {
                     targetYaw += d.x / Mathf.Max(1, Screen.width) * 110f;
-                    lookPitch = Mathf.Clamp(lookPitch - d.y / Mathf.Max(1, Screen.height) * 70f, 4f, 55f);
+                    lookPitch = Mathf.Clamp(lookPitch - d.y / Mathf.Max(1, Screen.height) * 70f, 3f, 60f);
                 }
                 float kb = 0f;
                 if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) kb -= 1f;
@@ -234,7 +234,7 @@ namespace Lighthouse
             {
                 beamYaw += dt * 14f; // menus: the lamp slowly turns
                 targetYaw = beamYaw;
-                lookPitch = Mathf.MoveTowards(lookPitch, 14f, dt * 10f);
+                lookPitch = Mathf.MoveTowards(lookPitch, 11f, dt * 10f);
             }
 
             // power: clockwork + storm flicker
@@ -245,9 +245,9 @@ namespace Lighthouse
             beamPower = Mathf.MoveTowards(beamPower, power, dt * 6f);
 
             beamT.rotation = Quaternion.Euler(0f, beamYaw, 0f);
-            spot.transform.localRotation = Quaternion.Euler(Mathf.Clamp(lookPitch + 4f, 9f, 40f), 0f, 0f); // the light pool follows your gaze
+            spot.transform.localRotation = Quaternion.Euler(Mathf.Clamp(lookPitch + 3f, 6f, 45f), 0f, 0f); // the light pool follows your gaze
             spot.spotAngle = Mathf.Clamp(half * 2.6f, 12f, 90f);
-            spot.intensity = 6f * beamPower;
+            spot.intensity = 9f * beamPower;
             beamR.enabled = beamPower > 0.02f;
             halo.localScale = Vector3.one * (0.9f + 0.5f * beamPower + 0.05f * Mathf.Sin(Time.time * 9f));
         }
@@ -260,7 +260,7 @@ namespace Lighthouse
             float d = s.pos.magnitude;
             if (d < 0.5f) return false;
             float ang = Vector2.Angle(BeamDir, s.pos);
-            return ang < HalfAngle + Mathf.Atan2(s.spec.radius, d) * Mathf.Rad2Deg;
+            return ang < HalfAngle + Mathf.Atan2(s.Rad, d) * Mathf.Rad2Deg;
         }
 
         // ---------------- input ----------------
@@ -362,7 +362,7 @@ namespace Lighthouse
             hornRingT = 0f;
             Sfx.I.Play("horn", 0.9f);
             foreach (var s in ships)
-                if (s.state == ShipState.Sailing && s.pos.magnitude < 11f) s.stun = 3f;
+                if (s.state == ShipState.Sailing && s.pos.magnitude < 11f * World.S) s.stun = 3f;
         }
 
         void Pause()
@@ -388,7 +388,7 @@ namespace Lighthouse
             spawnT = 1.5f; playT = 0f; energy = 1f; hornCD = 0f; endT = 0f;
             stormT = 4f + Random.value * 4f; flashT = 0f;
             narrow = false;
-            beamYaw = 0f; targetYaw = 0f; lookPitch = 16f;
+            beamYaw = 0f; targetYaw = 0f; lookPitch = 12f;
             Sfx.I.storm = def.storm;
             state = State.Intro;
         }
@@ -397,9 +397,9 @@ namespace Lighthouse
         {
             var kind = order[spawned++];
             Vector2 p;
-            if (rnd.NextDouble() < 0.7) p = new Vector2(-6.5f + (float)rnd.NextDouble() * 13f, World.MaxZ - 0.2f);
-            else p = new Vector2(rnd.NextDouble() < 0.5 ? World.MinX + 0.2f : World.MaxX - 0.2f, 13f + (float)rnd.NextDouble() * 9f);
-            int h = p.x < -0.5f ? 0 : p.x > 0.5f ? 1 : rnd.Next(2);
+            if (rnd.NextDouble() < 0.7) p = new Vector2((-6.5f + (float)rnd.NextDouble() * 13f) * World.S, World.MaxZ - 0.5f);
+            else p = new Vector2(rnd.NextDouble() < 0.5 ? World.MinX + 0.5f : World.MaxX - 0.5f, (13f + (float)rnd.NextDouble() * 9f) * World.S);
+            int h = p.x < -1.5f ? 0 : p.x > 1.5f ? 1 : rnd.Next(2);
             var ship = new Ship(kind, p, h, shipRoot, mpb) { holdMul = 1f + 0.1f * Save.Level(Upgrade.Lamp) };
             ships.Add(ship);
             // a distant bell tells you where a new boat appeared
@@ -415,7 +415,7 @@ namespace Lighthouse
 
         void Pop(string text, Vector2 at, Color col)
         {
-            popups.Add(new Popup { text = text, pos = new Vector3(at.x, 1.2f, at.y), t = 0f, col = col });
+            popups.Add(new Popup { text = text, pos = new Vector3(at.x, 2.5f, at.y), t = 0f, col = col });
         }
 
         void UpdatePlaying(float dt)
@@ -581,7 +581,7 @@ namespace Lighthouse
             for (int i = popups.Count - 1; i >= 0; i--)
             {
                 popups[i].t += dt;
-                popups[i].pos.y += dt * 1.2f;
+                popups[i].pos.y += dt * 2.5f;
                 if (popups[i].t > 1.6f) popups.RemoveAt(i);
             }
 
@@ -605,12 +605,12 @@ namespace Lighthouse
             if (hornRingT >= 0f)
             {
                 hornRingT += dt;
-                float r = hornRingT * 9f;
+                float r = hornRingT * 9f * World.S;
                 hornRing.positionCount = 40;
                 for (int i = 0; i < 40; i++)
                 {
                     float a = i / 40f * Mathf.PI * 2f;
-                    hornRing.SetPosition(i, new Vector3(Mathf.Cos(a) * r, 0.3f, Mathf.Sin(a) * r));
+                    hornRing.SetPosition(i, new Vector3(Mathf.Cos(a) * r, 0.5f, Mathf.Sin(a) * r));
                 }
                 hornRing.startColor = hornRing.endColor = new Color(0.7f, 0.85f, 1f, Mathf.Clamp01(1f - hornRingT / 1.2f) * 0.8f);
                 if (hornRingT > 1.2f) { hornRingT = -1f; hornRing.positionCount = 0; }

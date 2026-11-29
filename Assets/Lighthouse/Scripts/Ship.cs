@@ -19,6 +19,8 @@ namespace Lighthouse
         public bool lit, hidden;
         public int harbour;
         public bool scored;
+        public const float ModelScale = 1.7f;
+        public float Rad => spec.radius * ModelScale;
 
         GameObject go, ringGo;
         Transform body;
@@ -92,7 +94,7 @@ namespace Lighthouse
                 var gm = new MB();
                 Kit.Ico(gm, Matrix4x4.identity, 1, new Color(0.5f, 0.38f, 0.16f), 0f, 0f, 1);
                 var g = World.MeshObj("Glow", gm.Build("lglow"), World.Glow, l.transform);
-                g.transform.localScale = Vector3.one * 0.32f;
+                g.transform.localScale = Vector3.one * 0.9f;
                 glow = g.GetComponent<Renderer>();
             }
 
@@ -101,7 +103,7 @@ namespace Lighthouse
             ring = ringGo.AddComponent<LineRenderer>();
             ring.sharedMaterial = World.Glow;
             ring.useWorldSpace = false;
-            ring.widthMultiplier = 0.15f;
+            ring.widthMultiplier = 0.35f;
             ring.numCapVertices = 2;
             ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ring.receiveShadows = false;
@@ -126,7 +128,7 @@ namespace Lighthouse
             stateT += dt;
             if (!Active) return 0;
 
-            float speed = spec.speed;
+            float speed = spec.speed * World.S;
             Vector2 toH = HarbourP - pos;
             float distH = toH.magnitude;
 
@@ -142,10 +144,10 @@ namespace Lighthouse
                 {
                     Vector2 d = r.p - pos;
                     float dist = d.magnitude - r.r;
-                    if (dist < nd && Vector2.Dot(d.normalized, dir) > 0.1f && dist < 7f) { nd = dist; near = r; }
-                    if (dist < 1.8f) danger = Mathf.Max(danger, 1f - dist / 1.8f);
+                    if (dist < nd && Vector2.Dot(d.normalized, dir) > 0.1f && dist < 7f * World.S) { nd = dist; near = r; }
+                    if (dist < 5f) danger = Mathf.Max(danger, 1f - dist / 5f);
                 }
-                if (near != null) want = (want + (near.p - pos).normalized * drift * 1.7f * (1f - nd / 7f)).normalized;
+                if (near != null) want = (want + (near.p - pos).normalized * drift * 1.7f * (1f - nd / (7f * World.S))).normalized;
 
                 if (lit)
                 {
@@ -162,7 +164,7 @@ namespace Lighthouse
                 pos += dir * speed * dt;
 
                 foreach (var r in w.reefs)
-                    if ((r.p - pos).magnitude < r.r + spec.radius)
+                    if ((r.p - pos).magnitude < r.r + Rad)
                     {
                         state = ShipState.Wrecked; stateT = 0f; progress = 0f;
                         return 2;
@@ -196,7 +198,7 @@ namespace Lighthouse
                 foreach (var r in w.reefs)
                 {
                     Vector2 d = pos - r.p;
-                    float m = d.magnitude, clear = r.r + spec.radius + 1.6f;
+                    float m = d.magnitude, clear = r.r + Rad + 1.6f * World.S;
                     if (m < clear && m > 0.001f)
                     {
                         Vector2 n = d / m;
@@ -213,14 +215,14 @@ namespace Lighthouse
                 foreach (var r in w.reefs)
                 {
                     Vector2 d = pos - r.p;
-                    float min = r.r + spec.radius + 0.05f;
+                    float min = r.r + Rad + 0.05f;
                     if (d.magnitude < min) pos = r.p + d.normalized * min;
                 }
                 danger = 0f;
             }
 
-            if (distH < 0.9f) { state = ShipState.Arrived; stateT = 0f; return 3; }
-            if (pos.x < -10.5f || pos.x > 10.5f || pos.y > 28f || pos.y < -3.5f) { state = ShipState.Gone; return 4; }
+            if (distH < 2.4f) { state = ShipState.Arrived; stateT = 0f; return 3; }
+            if (pos.x < World.MinX - 6f || pos.x > World.MaxX + 6f || pos.y > World.MaxZ + 6f || pos.y < World.MinZ - 6f) { state = ShipState.Gone; return 4; }
             return 0;
         }
 
@@ -244,7 +246,7 @@ namespace Lighthouse
             {
                 float k = Mathf.Clamp01(stateT / 1.2f);
                 var hp = World.Harbours[harbour];
-                pos += new Vector2(Mathf.Sign(hp.x), 0) * Time.deltaTime * 1.2f;
+                pos += new Vector2(Mathf.Sign(hp.x), 0) * Time.deltaTime * 1.2f * World.S;
                 scale = 1f - k;
                 if (k >= 1f) { Destroy(); state = ShipState.Gone; return; }
             }
@@ -252,7 +254,7 @@ namespace Lighthouse
 
             go.transform.position = new Vector3(pos.x, y, pos.y);
             go.transform.rotation = Quaternion.Euler(pitch, yaw, roll);
-            go.transform.localScale = Vector3.one * Mathf.Max(0.01f, scale) * (kind == ShipKind.Freighter ? 1.15f : 1f);
+            go.transform.localScale = Vector3.one * Mathf.Max(0.01f, scale) * ModelScale * (kind == ShipKind.Freighter ? 1.15f : 1f);
 
             hidden = fogHides && !lit && state == ShipState.Sailing;
             hull.enabled = !hidden;
@@ -260,8 +262,8 @@ namespace Lighthouse
             if (glow != null) glow.enabled = lantern.enabled;
 
             // lock / danger ring
-            ringGo.transform.position = new Vector3(pos.x, y + 0.15f, pos.y);
-            float rr = spec.radius + 0.4f;
+            ringGo.transform.position = new Vector3(pos.x, y + 0.25f, pos.y);
+            float rr = Rad + 0.8f;
             Color c; float fill;
             if (state == ShipState.Sailing && progress > 0.01f) { c = new Color(1f, 0.85f, 0.35f, 0.95f); fill = progress; }
             else if (state == ShipState.Sailing && danger > 0f && !hidden) { c = new Color(1f, 0.25f, 0.2f, (0.35f + 0.5f * Mathf.Abs(Mathf.Sin(t * 8f))) * danger); fill = 1f; }
