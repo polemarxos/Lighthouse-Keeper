@@ -111,7 +111,7 @@ namespace Lighthouse
         public static readonly UpgradeInfo[] All =
         {
             // rooms
-            new UpgradeInfo { id = Upgrade.Lamp, room = "Lamp Room", name = "Brighter Lamp", desc = "Locks 15% faster, locks last 10% longer", max = 5, baseCost = 60 },
+            new UpgradeInfo { id = Upgrade.Lamp, room = "Lamp Room", name = "Brighter Lamp", desc = "Locks 15% faster, last 10% longer; pirates 20% slower to spot the harbour", max = 5, baseCost = 60 },
             new UpgradeInfo { id = Upgrade.Lens, room = "Lamp Room", name = "Wider Lens", desc = "The beam gets a little wider", max = 4, baseCost = 80 },
             new UpgradeInfo { id = Upgrade.Gears, room = "Clockwork Room", name = "Smooth Gears", desc = "The beam turns faster", max = 4, baseCost = 50 },
             new UpgradeInfo { id = Upgrade.Spring, room = "Clockwork Room", name = "Strong Spring", desc = "The clockwork runs down slower", max = 4, baseCost = 70 },

@@ -377,6 +377,7 @@ namespace Lighthouse
             Color c; float fill;
             if (kind == ShipKind.Ghost && state == ShipState.Sailing && progress > 0.01f) { c = new Color(0.6f, 1f, 0.75f, 0.9f); fill = progress; }
             else if (kind == ShipKind.Ghost) { ring.positionCount = 0; return; }
+            else if (state == ShipState.Sailing && progress > 0.01f && kind == ShipKind.Pirate) { c = new Color(1f, 0.22f, 0.15f, 0.75f + 0.25f * Mathf.Sin(t * 14f)); fill = progress; } // warning: it is spotting the harbour
             else if (state == ShipState.Sailing && progress > 0.01f) { c = new Color(1f, 0.85f, 0.35f, 0.95f); fill = progress; }
             else if (state == ShipState.Sailing && danger > 0f && !hidden) { c = new Color(1f, 0.25f, 0.2f, (0.35f + 0.5f * Mathf.Abs(Mathf.Sin(t * 8f))) * danger); fill = 1f; }
             else if (state == ShipState.Locked)

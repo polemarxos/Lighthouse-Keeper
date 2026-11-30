@@ -579,7 +579,8 @@ namespace Lighthouse
             {
                 var s = ships[i];
                 s.lit = s.Active && (InBeam(s) || FlareLights(s.pos));
-                float slm = lm;
+                // pirates: a brighter lamp makes them SLOWER to spot the harbour, and the lens doesn't help them
+                float slm = s.kind == ShipKind.Pirate ? Mathf.Lerp(0.5f, 1f, beamPower) / (1f + 0.2f * Save.Level(Upgrade.Lamp)) : lm;
                 if (Save.Level(Upgrade.FogLamp) == 0 && world.fogs.Count > 0 && world.InFog(s.World3)) slm *= 0.5f;
                 int ev = s.Step(dt, world, slm, def.drift, Gust);
                 // distress horn when an unlit boat is about to hit the rocks
