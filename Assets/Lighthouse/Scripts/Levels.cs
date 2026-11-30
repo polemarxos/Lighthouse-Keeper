@@ -34,7 +34,7 @@ namespace Lighthouse
         public bool snow, coral;
     }
 
-    public enum Mode { Campaign = 0, Endless = 1, Daily = 2 }
+    public enum Mode { Campaign = 0, Endless = 1, Daily = 2, Boss = 3 }
 
     /// <summary>One night: reef layout, the ships that come, and which mechanics are on.</summary>
     public class NightDef
@@ -50,6 +50,10 @@ namespace Lighthouse
         public bool storm, clockwork, lens, finale;
         public int seed = 1;
         public Mode mode = Mode.Campaign;
+        public int boss = -1;
+        public bool stormMode;   // New Game+: the same night, harder, for gold stars
+
+        public NightDef Clone() => (NightDef)MemberwiseClone();
 
         public int ShipCount => fishing + freighters + pirates + rescue + leaky + liners + ghosts;
         public RegionDef Region => Levels.Regions[Mathf.Clamp(region, 0, Levels.Regions.Length - 1)];
@@ -280,6 +284,21 @@ namespace Lighthouse
             d.reefs = Layout(region == 2 ? "coral" : "scatter", region == 2 ? 10 : 7, seed, region == 2);
             return d;
         }
+
+        /// <summary>Storm Mode (New Game+): faster drift, quicker boats, an extra pirate, rough weather.</summary>
+        public static NightDef StormVersion(int night)
+        {
+            var d = Nights[night].Clone();
+            d.stormMode = true;
+            d.drift *= 1.3f;
+            d.interval *= 0.82f;
+            d.pirates += 1;
+            d.fishing += 2;
+            d.weather = 2;
+            d.clockwork = true; d.lens = true;
+            return d;
+        }
+        public static bool StormUnlocked(int region) => Save.Stars(region * PerRegion + PerRegion - 1) >= 0;
 
         public static int DayKey => int.Parse(DateTime.Now.ToString("yyyyMMdd"));
 

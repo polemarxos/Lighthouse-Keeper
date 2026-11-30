@@ -28,8 +28,8 @@ namespace Lighthouse
     /// </summary>
     public class World : MonoBehaviour
     {
-        public static Material Lit, Glow, FogMat, GhostMat;
-        public GameObject Tower, LampTop, Gallery;
+        public static Material Lit, Glow, FogMat, GhostMat, LensMat, CloudMat;
+        public GameObject Tower, LampTop, Gallery, Interior;
         public System.Action<Reef> Surfaced;
 
         /// <summary>Distance scale: the night layouts in Levels.cs are authored small and spread out by this much.</summary>
@@ -67,6 +67,8 @@ namespace Lighthouse
             FogMat = new Material(f != null ? f : Shader.Find("Sprites/Default"));
             FogMat.color = new Color(1f, 1f, 1f, 0.2f); // fog meshes are opaque grey, the tint sets how see-through
             GhostMat = new Material(FogMat) { color = new Color(0.6f, 1f, 0.75f, 0.55f) };
+            LensMat = new Material(FogMat) { color = new Color(1f, 0.95f, 0.8f, 0.35f) };
+            CloudMat = new Material(FogMat) { color = new Color(0.2f, 0.23f, 0.3f, 0.6f) };
         }
 
         public static GameObject MeshObj(string name, Mesh m, Material mat, Transform parent)
@@ -91,6 +93,8 @@ namespace Lighthouse
             BuildRain();
             BuildSnow();
             BuildSky();
+            BuildClouds();
+            BuildMoonPath();
         }
 
         void BuildSnow()
@@ -145,6 +149,63 @@ namespace Lighthouse
             go.transform.position = new Vector3(p.x, 1.6f, p.y);
             return new FogPatch { p = p, r = r, speed = speed, t = go.transform };
         }
+
+        Transform cloudRoot;
+        void BuildClouds()
+        {
+            cloudRoot = new GameObject("Clouds").transform;
+            cloudRoot.SetParent(transform, false);
+            var rnd = new System.Random(21);
+            var mb = new MB();
+            for (int c = 0; c < 16; c++)
+            {
+                float yaw = (float)rnd.NextDouble() * Mathf.PI * 2f, dist = 170f + (float)rnd.NextDouble() * 90f, h = 40f + (float)rnd.NextDouble() * 55f;
+                Vector3 centre = new Vector3(Mathf.Sin(yaw) * dist, h, Mathf.Cos(yaw) * dist);
+                int puffs = 4 + rnd.Next(4);
+                for (int p = 0; p < puffs; p++)
+                {
+                    Vector3 o = new Vector3(((float)rnd.NextDouble() - 0.5f) * 50f, ((float)rnd.NextDouble() - 0.5f) * 6f, ((float)rnd.NextDouble() - 0.5f) * 20f);
+                    float sz = 10f + (float)rnd.NextDouble() * 14f;
+                    Kit.Ico(mb, Kit.TRS(centre + Quaternion.Euler(0, yaw * Mathf.Rad2Deg, 0) * o, Quaternion.identity, new Vector3(sz * 1.6f, sz * 0.45f, sz)), 1, Color.white, 0.25f, 0.1f, c * 10 + p);
+                }
+            }
+            MeshObj("CloudLayer", mb.Build("clouds"), CloudMat, cloudRoot);
+        }
+
+        // moonlight glitter on the water toward the moon
+        Mesh moonPath;
+        Color[] mpCol;
+        float[] mpSeed;
+        void BuildMoonPath()
+        {
+            var v = new List<Vector3>(); var t = new List<int>();
+            var rnd = new System.Random(31);
+            Vector3 md = new Vector3(-0.45f, 0f, 0.84f).normalized, side = Vector3.Cross(Vector3.up, md);
+            int n = 180;
+            mpSeed = new float[n];
+            for (int i = 0; i < n; i++)
+            {
+                float d = Mathf.Lerp(18f, 190f, Mathf.Pow((float)rnd.NextDouble(), 0.7f));
+                float lat = ((float)rnd.NextDouble() - 0.5f) * (2f + d * 0.12f);
+                Vector3 c = md * d + side * lat + Vector3.up * 0.18f;
+                float w = 0.6f + d * 0.02f, l = 0.12f + d * 0.004f;
+                int o = v.Count;
+                v.Add(c - side * w - md * l); v.Add(c + side * w - md * l); v.Add(c + side * w + md * l); v.Add(c - side * w + md * l);
+                t.Add(o); t.Add(o + 2); t.Add(o + 1); t.Add(o); t.Add(o + 3); t.Add(o + 2);
+                mpSeed[i] = (float)rnd.NextDouble() * 50f;
+            }
+            mpCol = new Color[v.Count];
+            moonPath = new Mesh { name = "moonpath" };
+            moonPath.MarkDynamic();
+            moonPath.SetVertices(v);
+            moonPath.colors = mpCol;
+            moonPath.SetTriangles(t, 0);
+            moonPath.bounds = new Bounds(Vector3.zero, Vector3.one * 500f);
+            MeshObj("MoonPath", moonPath, Glow, transform);
+        }
+
+        public float moonBright = 1f;
+        readonly List<Transform> surfs = new List<Transform>();
 
         void BuildSky()
         {
@@ -219,46 +280,85 @@ namespace Lighthouse
             Kit.Box(mb, Kit.TRS(new Vector3(-0.95f, 0.65f, -0.55f), Quaternion.Euler(0, 20, 0), Vector3.one), new Vector3(0.8f, 0.55f, 0.6f), Pal.H("D8D2C4"));
             Kit.Cone(mb, Kit.TRS(new Vector3(-0.95f, 0.92f, -0.55f), Quaternion.Euler(0, 65, 0), Vector3.one), 4, 0.62f, 0f, 0.4f, Pal.H("8E3B2F"), 0.05f, 2);
             MeshObj("Rock", mb.Build("rock"), Lit, transform).transform.localScale = Vector3.one * 1.8f;
-            mb = new MB();
-            // striped tower
-            float y = 0.5f;
-            for (int i = 0; i < 6; i++)
-            {
-                float h = 1.37f, r0 = Mathf.Lerp(1.0f, 0.68f, i / 6f), r1 = Mathf.Lerp(1.0f, 0.68f, (i + 1) / 6f);
-                Kit.Cone(mb, Kit.TRS(new Vector3(0, y, 0), Quaternion.identity, Vector3.one), 10, r0, r1, h, i % 2 == 0 ? Pal.H("F2EFE8") : Pal.H("C9372C"), 0.04f, 10 + i, false);
-                y += h;
-            }
-            Tower = MeshObj("Tower", mb.Build("tower"), Lit, transform);
-            // roof over the lamp room (hidden in first person: we stand under it)
-            var roof = new MB();
-            Kit.Cone(roof, Kit.TRS(new Vector3(0, y + 1.2f, 0), Quaternion.identity, Vector3.one), 10, 0.85f, 0.08f, 0.7f, Pal.H("2B2D31"), 0.05f, 21);
-            LampTop = MeshObj("LampTop", roof.Build("roof"), Lit, transform);
-
-            // glowing lamp room
-            var lamp = new MB();
-            Kit.Cone(lamp, Kit.TRS(new Vector3(0, y + 0.1f, 0), Quaternion.identity, Vector3.one), 10, 0.6f, 0.6f, 1.1f, Pal.H("FFE7A3"), 0.02f, 22);
-            var lampGo = MeshObj("LampRoom", lamp.Build("lamp"), Lit, transform);
-            lampGo.transform.SetParent(LampTop.transform, true);
-            var lr = lampGo.GetComponent<Renderer>();
-            mpb.SetFloat("_Emission", 1f);
-            lr.SetPropertyBlock(mpb);
             // cottage window
             var win = new MB();
             Kit.Box(win, Kit.TRS(new Vector3(-0.83f, 0.62f, -0.88f), Quaternion.Euler(0, 20, 0), Vector3.one), new Vector3(0.18f, 0.16f, 0.04f), Pal.H("FFC861"));
             var winGo = MeshObj("Window", win.Build("win"), Lit, transform);
             winGo.transform.localScale = Vector3.one * 1.8f;
+            mpb.SetFloat("_Emission", 1f);
             winGo.GetComponent<Renderer>().SetPropertyBlock(mpb);
 
-            // the gallery you stand on in first person: iron floor ring and railing
+            // roof + glowing lamp room seen from outside (hidden in first person: we stand inside)
+            LampTop = new GameObject("LampTop");
+            LampTop.transform.SetParent(transform, false);
+            var roof = new MB();
+            Kit.Cone(roof, Kit.TRS(new Vector3(0, 1.3f, 0), Quaternion.identity, Vector3.one), 10, 0.85f, 0.08f, 0.7f, Pal.H("2B2D31"), 0.05f, 21);
+            MeshObj("Roof", roof.Build("roof"), Lit, LampTop.transform);
+            var lamp = new MB();
+            Kit.Cone(lamp, Kit.TRS(new Vector3(0, 0.1f, 0), Quaternion.identity, Vector3.one), 10, 0.6f, 0.6f, 1.1f, Pal.H("FFE7A3"), 0.02f, 22);
+            MeshObj("LampRoom", lamp.Build("lamp"), Lit, LampTop.transform).GetComponent<Renderer>().SetPropertyBlock(mpb);
+
+            // the gallery outside the glass
             var gal = new MB();
-            Kit.Cone(gal, Kit.TRS(new Vector3(0, y - 0.1f, 0), Quaternion.identity, Vector3.one), 16, 1.35f, 1.35f, 0.12f, Pal.H("2B2D31"), 0.05f, 40);
+            Kit.Cone(gal, Kit.TRS(new Vector3(0, -0.1f, 0), Quaternion.identity, Vector3.one), 16, 1.35f, 1.35f, 0.12f, Pal.H("2B2D31"), 0.05f, 40);
             for (int i = 0; i < 20; i++)
             {
                 float a = i * Mathf.PI * 2f / 20f;
-                Kit.Box(gal, Kit.TRS(new Vector3(Mathf.Cos(a) * 1.3f, y + 0.3f, Mathf.Sin(a) * 1.3f), Quaternion.identity, Vector3.one), new Vector3(0.05f, 0.65f, 0.05f), Pal.H("3A3D42"));
+                Kit.Box(gal, Kit.TRS(new Vector3(Mathf.Cos(a) * 1.3f, 0.3f, Mathf.Sin(a) * 1.3f), Quaternion.identity, Vector3.one), new Vector3(0.05f, 0.65f, 0.05f), Pal.H("3A3D42"));
             }
-            Kit.Cone(gal, Kit.TRS(new Vector3(0, y + 0.6f, 0), Quaternion.identity, Vector3.one), 20, 1.32f, 1.32f, 0.06f, Pal.H("3A3D42"), 0.05f, 41, false);
+            Kit.Cone(gal, Kit.TRS(new Vector3(0, 0.6f, 0), Quaternion.identity, Vector3.one), 20, 1.32f, 1.32f, 0.06f, Pal.H("3A3D42"), 0.05f, 41, false);
             Gallery = MeshObj("Gallery", gal.Build("gallery"), Lit, transform);
+
+            // the lamp room around you in first person: brass window frames, rails and the great lens below
+            Interior = new GameObject("Interior");
+            Interior.transform.SetParent(transform, false);
+            var fr = new MB();
+            Color brass = Pal.H("B08A3E"), iron = Pal.H("2B2D31");
+            for (int i = 0; i < 12; i++)
+            {
+                float a = (i + 0.5f) * Mathf.PI * 2f / 12f;
+                Kit.Box(fr, Kit.TRS(new Vector3(Mathf.Cos(a) * 1.12f, 1.0f, Mathf.Sin(a) * 1.12f), Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0), Vector3.one), new Vector3(0.05f, 2.1f, 0.06f), brass);
+            }
+            Kit.Cone(fr, Kit.TRS(new Vector3(0, 0.42f, 0), Quaternion.identity, Vector3.one), 24, 1.1f, 1.1f, 0.05f, brass, 0.03f, 50, false);
+            Kit.Cone(fr, Kit.TRS(new Vector3(0, 1.98f, 0), Quaternion.identity, Vector3.one), 24, 1.1f, 1.1f, 0.06f, brass, 0.03f, 51, false);
+            Kit.Cone(fr, Kit.TRS(new Vector3(0, -0.02f, 0), Quaternion.identity, Vector3.one), 24, 1.12f, 1.12f, 0.06f, iron, 0.03f, 52);
+            Kit.Cone(fr, Kit.TRS(new Vector3(0, 2.05f, 0), Quaternion.identity, Vector3.one), 24, 1.15f, 0.2f, 0.5f, iron, 0.03f, 53);
+            // the Fresnel lens: brass rings around glowing glass, on a pedestal
+            Kit.Cone(fr, Kit.TRS(new Vector3(0, 0.02f, 0), Quaternion.identity, Vector3.one), 8, 0.18f, 0.14f, 0.12f, brass, 0.03f, 54);
+            for (int r = 0; r < 5; r++)
+                Kit.Cone(fr, Kit.TRS(new Vector3(0, 0.14f + r * 0.12f, 0), Quaternion.identity, Vector3.one), 16, 0.33f, 0.33f, 0.02f, brass, 0.03f, 60 + r, false);
+            for (int i = 0; i < 8; i++)
+            {
+                float a = i * Mathf.PI / 4f;
+                Kit.Box(fr, Kit.TRS(new Vector3(Mathf.Cos(a) * 0.33f, 0.4f, Mathf.Sin(a) * 0.33f), Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0), Vector3.one), new Vector3(0.02f, 0.52f, 0.02f), brass);
+            }
+            MeshObj("Frames", fr.Build("frames"), Lit, Interior.transform);
+            var glass = new MB();
+            for (int r = 0; r < 4; r++)
+                Kit.Cone(glass, Kit.TRS(new Vector3(0, 0.16f + r * 0.12f, 0), Quaternion.identity, Vector3.one), 16, 0.32f - Mathf.Abs(r - 1.5f) * 0.03f, 0.32f - Mathf.Abs(r - 1.5f) * 0.03f, 0.1f, new Color(1f, 0.92f, 0.7f), 0f, 70 + r, false);
+            MeshObj("LensGlass", glass.Build("lensglass"), LensMat, Interior.transform);
+            var core = new MB();
+            Kit.Ico(core, Kit.TRS(new Vector3(0, 0.4f, 0), Quaternion.identity, Vector3.one * 0.12f), 1, Pal.H("FFF0C0"), 0f, 0f, 1);
+            MeshObj("Flame", core.Build("flame"), Lit, Interior.transform).GetComponent<Renderer>().SetPropertyBlock(mpb);
+        }
+
+        /// <summary>(Re)builds the striped tower for the chosen paint and Taller Tower level, and puts the top floors on it.</summary>
+        public void BuildTower(int level, Color a, Color b)
+        {
+            if (Tower != null) Destroy(Tower);
+            var mb = new MB();
+            float top = 8.72f + 3f * level, y = 0.5f, h = (top - 0.5f);
+            int segs = 6 + 2 * level;
+            for (int i = 0; i < segs; i++)
+            {
+                float sh = h / segs, r0 = Mathf.Lerp(1.0f + 0.12f * level, 0.68f, i / (float)segs), r1 = Mathf.Lerp(1.0f + 0.12f * level, 0.68f, (i + 1) / (float)segs);
+                Kit.Cone(mb, Kit.TRS(new Vector3(0, y, 0), Quaternion.identity, Vector3.one), 10, r0, r1, sh, i % 2 == 0 ? a : b, 0.04f, 10 + i, false);
+                y += sh;
+            }
+            Tower = MeshObj("Tower", mb.Build("tower"), Lit, transform);
+            LampTop.transform.localPosition = new Vector3(0, top, 0);
+            Gallery.transform.localPosition = new Vector3(0, top, 0);
+            Interior.transform.localPosition = new Vector3(0, top, 0);
         }
 
         void BuildCoast()
@@ -360,6 +460,7 @@ namespace Lighthouse
             nightRoot.SetParent(transform, false);
             reefs.Clear();
             fogs.Clear();
+            surfs.Clear();
 
             reefs.Add(new Reef { p = Vector2.zero, r = 3.4f, island = true });
 
@@ -380,7 +481,9 @@ namespace Lighthouse
                 Ring(surf, d.z * 1.08f, 0.22f, new Color(0.8f, 0.9f, 1f, 0.3f));
                 var go = MeshObj("Reef", mb.Build("reef"), Lit, nightRoot);
                 go.transform.position = new Vector3(d.x, 0, d.y);
-                MeshObj("Surf", surf.Build("surf"), Glow, go.transform).transform.localPosition = new Vector3(0, 0.12f, 0);
+                var sf = MeshObj("Surf", surf.Build("surf"), Glow, go.transform).transform;
+                sf.localPosition = new Vector3(0, 0.12f, 0);
+                surfs.Add(sf);
                 reefs.Add(new Reef { p = new Vector2(d.x, d.y), r = d.z, t = go.transform });
             }
 
@@ -469,6 +572,26 @@ namespace Lighthouse
             }
             sea.vertices = seaV;
             sea.RecalculateNormals();
+
+            // glitter, breathing surf, drifting clouds
+            if (moonPath != null)
+            {
+                for (int i = 0; i < mpSeed.Length; i++)
+                {
+                    float k = Mathf.Max(0f, Mathf.Sin(t * (1.2f + (i % 7) * 0.3f) + mpSeed[i])) ;
+                    float a = k * k * 0.5f * moonBright;
+                    Color c = new Color(0.8f, 0.85f, 1f, a);
+                    mpCol[i * 4] = mpCol[i * 4 + 1] = mpCol[i * 4 + 2] = mpCol[i * 4 + 3] = c;
+                }
+                moonPath.colors = mpCol;
+            }
+            for (int i = 0; i < surfs.Count; i++)
+            {
+                if (surfs[i] == null) continue;
+                float k = 1f + 0.07f * Mathf.Sin(t * 1.4f + i * 1.7f);
+                surfs[i].localScale = new Vector3(k, 1f, k);
+            }
+            if (cloudRoot != null) cloudRoot.Rotate(0f, dt * 0.25f, 0f);
 
             for (int i = 0; i < buoyLights.Count; i++)
                 buoyLights[i].enabled = Mathf.Repeat(t + i * 0.5f, 2f) < 0.6f;

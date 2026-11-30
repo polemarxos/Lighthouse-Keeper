@@ -29,7 +29,7 @@ namespace Lighthouse
         }
     }
 
-    public enum Upgrade { Lamp = 0, Lens = 1, Gears = 2, Spring = 3, Foghorn = 4, Workshop = 5, Quarters = 6 }
+    public enum Upgrade { Lamp = 0, Lens = 1, Gears = 2, Spring = 3, Foghorn = 4, Workshop = 5, Quarters = 6, Flares = 7, Radio = 8, FogLamp = 9, Lifeboat = 10, Guns = 11, Assistant = 12, Tower = 13 }
 
     public static class Save
     {
@@ -89,6 +89,10 @@ namespace Lighthouse
         public static int DailyStreak => PlayerPrefs.GetInt("daily_streak", 0);
         public static bool EndingSeen { get => PlayerPrefs.GetInt("ending", 0) == 1; set { PlayerPrefs.SetInt("ending", value ? 1 : 0); PlayerPrefs.Save(); } }
 
+        public static int GoldStars(int night) => PlayerPrefs.GetInt("gstars_" + night, -1);
+        public static void SubmitGoldStars(int night, int stars) { if (stars > GoldStars(night)) { PlayerPrefs.SetInt("gstars_" + night, stars); PlayerPrefs.Save(); } }
+        public static int GoldStarsTotal { get { int s = 0; for (int i = 0; i < Levels.Nights.Length; i++) s += Mathf.Max(0, GoldStars(i)); return s; } }
+
         public static int Level(Upgrade u) => PlayerPrefs.GetInt("up_" + (int)u, 0);
         public static void SetLevel(Upgrade u, int lvl) { PlayerPrefs.SetInt("up_" + (int)u, lvl); PlayerPrefs.Save(); }
     }
@@ -96,21 +100,32 @@ namespace Lighthouse
     public class UpgradeInfo
     {
         public Upgrade id;
-        public string name, desc;
+        public string name, desc, room;
         public int max, baseCost;
-        public int Cost(int lvl) => baseCost * (lvl + 1);
-
-        public string room;
+        public bool tier2 = true, equipment;
+        /// <summary>With tier II the upgrade continues past its first maximum up to twice as far, at triple cost.</summary>
+        public int TotalMax => tier2 ? max * 2 : max;
+        public int Cost(int lvl) => lvl < max ? baseCost * (lvl + 1) : baseCost * (lvl + 1) * 3;
+        public bool InTier2(int lvl) => tier2 && lvl >= max;
 
         public static readonly UpgradeInfo[] All =
         {
+            // rooms
             new UpgradeInfo { id = Upgrade.Lamp, room = "Lamp Room", name = "Brighter Lamp", desc = "Locks 15% faster, locks last 10% longer", max = 5, baseCost = 60 },
-            new UpgradeInfo { id = Upgrade.Lens, room = "Lamp Room", name = "Wider Lens", desc = "The beam gets wider", max = 4, baseCost = 80 },
+            new UpgradeInfo { id = Upgrade.Lens, room = "Lamp Room", name = "Wider Lens", desc = "The beam gets a little wider", max = 4, baseCost = 80 },
             new UpgradeInfo { id = Upgrade.Gears, room = "Clockwork Room", name = "Smooth Gears", desc = "The beam turns faster", max = 4, baseCost = 50 },
             new UpgradeInfo { id = Upgrade.Spring, room = "Clockwork Room", name = "Strong Spring", desc = "The clockwork runs down slower", max = 4, baseCost = 70 },
             new UpgradeInfo { id = Upgrade.Foghorn, room = "Fog Signal", name = "Foghorn", desc = "Button: nearby ships stop for 3 s", max = 3, baseCost = 150 },
-            new UpgradeInfo { id = Upgrade.Workshop, room = "Workshop", name = "Workshop", desc = "Lamp wears 15% slower, repairs 15% cheaper", max = 4, baseCost = 90 },
+            new UpgradeInfo { id = Upgrade.Workshop, room = "Workshop", name = "Workshop", desc = "Lamp wears slower, repairs cheaper", max = 4, baseCost = 90 },
             new UpgradeInfo { id = Upgrade.Quarters, room = "Keeper's Quarters", name = "Quarters", desc = "+10% coins at dawn per level", max = 4, baseCost = 120 },
+            // equipment
+            new UpgradeInfo { id = Upgrade.Flares, equipment = true, room = "Signal Locker", name = "Signal Flares", desc = "Button: a flare lights an area and locks every boat in it", max = 3, baseCost = 120 },
+            new UpgradeInfo { id = Upgrade.Radio, equipment = true, room = "Radio Room", name = "Radio", desc = "Calls new boats (and later, boats in danger) with direction", max = 2, baseCost = 100, tier2 = false },
+            new UpgradeInfo { id = Upgrade.FogLamp, equipment = true, room = "Lamp Room", name = "Fog Lamp", desc = "Full lock speed in fog; level 2: see boats inside fog", max = 2, baseCost = 110, tier2 = false },
+            new UpgradeInfo { id = Upgrade.Lifeboat, equipment = true, room = "Lifeboat Station", name = "Lifeboat Station", desc = "Per level, once a night: a wrecked crew is saved (no wreck)", max = 2, baseCost = 150 },
+            new UpgradeInfo { id = Upgrade.Guns, equipment = true, room = "Harbour", name = "Harbour Guns", desc = "Per level, once a night: a pirate raid is fought off", max = 2, baseCost = 140 },
+            new UpgradeInfo { id = Upgrade.Assistant, equipment = true, room = "Keeper's Quarters", name = "Assistant Keeper", desc = "Cranks the clockwork and does chores for you", max = 3, baseCost = 160 },
+            new UpgradeInfo { id = Upgrade.Tower, equipment = true, room = "Tower", name = "Taller Tower", desc = "+3 m per level: see and shine farther", max = 3, baseCost = 250, tier2 = false },
         };
     }
 

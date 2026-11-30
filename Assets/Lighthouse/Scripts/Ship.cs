@@ -21,7 +21,7 @@ namespace Lighthouse
         public bool lit, hidden;
         public int harbour;
         public const float ModelScale = 1.7f;
-        public float Rad => spec.radius * ModelScale;
+        public float Rad => spec.radius * ModelScale * bossScale;
 
         // rescue
         public bool hasSailor, picked;
@@ -36,72 +36,14 @@ namespace Lighthouse
         LineRenderer ring;
         const int RingSeg = 32;
 
-        static Mesh[] meshes, lights;
-        static Mesh lanternMesh, glowMesh, sailorMesh;
+        static Mesh glowMesh, sailorMesh;
+        public int nameIdx = -1;
+        public bool boss;        // the Ghost Galleon
+        float bossScale = 1f;
 
         static void BuildMeshes()
         {
-            if (meshes != null) return;
-            int n = System.Enum.GetValues(typeof(ShipKind)).Length;
-            meshes = new Mesh[n];
-            lights = new Mesh[n];
-            for (int k = 0; k < n; k++)
-            {
-                var mb = new MB();
-                var lb = new MB();
-                var kind = (ShipKind)k;
-                var id = Matrix4x4.identity;
-                switch (kind)
-                {
-                    case ShipKind.Freighter:
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.12f, 0), Quaternion.identity, Vector3.one), new Vector3(0.5f, 0.28f, 1.5f), Pal.H("2F3E4F"));
-                        Kit.Cone(mb, Kit.TRS(new Vector3(0, 0.12f, 0.75f), Quaternion.Euler(90, 0, 0), Vector3.one), 3, 0.25f, 0f, 0.3f, Pal.H("2F3E4F"), 0.02f, 3, true);
-                        Color[] cont = { Pal.H("C8553D"), Pal.H("E0A33B"), Pal.H("3D7CC8"), Pal.H("5BA35B") };
-                        for (int i = 0; i < 4; i++)
-                            Kit.Box(mb, Kit.TRS(new Vector3(0, 0.36f, 0.42f - i * 0.25f), Quaternion.identity, Vector3.one), new Vector3(0.38f, 0.2f, 0.22f), cont[i]);
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.45f, -0.6f), Quaternion.identity, Vector3.one), new Vector3(0.4f, 0.4f, 0.25f), Pal.H("ECE6DA"));
-                        Kit.Ico(lb, Kit.TRS(new Vector3(0, 0.72f, -0.6f), Quaternion.identity, Vector3.one * 0.07f), 0, Pal.H("FFD36B"), 0f, 0f, 1);
-                        break;
-                    case ShipKind.Liner:
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.15f, 0), Quaternion.identity, Vector3.one), new Vector3(0.7f, 0.32f, 2.4f), Pal.H("1E2228"));
-                        Kit.Cone(mb, Kit.TRS(new Vector3(0, 0.15f, 1.2f), Quaternion.Euler(90, 0, 0), Vector3.one), 3, 0.35f, 0f, 0.45f, Pal.H("1E2228"), 0.02f, 3, true);
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.48f, -0.1f), Quaternion.identity, Vector3.one), new Vector3(0.62f, 0.34f, 1.9f), Pal.H("F2EEE6"));
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.78f, -0.2f), Quaternion.identity, Vector3.one), new Vector3(0.5f, 0.26f, 1.3f), Pal.H("E8E2D6"));
-                        for (int i = 0; i < 2; i++)
-                        {
-                            Kit.Cone(mb, Kit.TRS(new Vector3(0, 0.9f, 0.2f - i * 0.6f), Quaternion.identity, Vector3.one), 8, 0.12f, 0.12f, 0.45f, Pal.H("C23B2E"), 0.03f, 7 + i);
-                            Kit.Cone(mb, Kit.TRS(new Vector3(0, 1.35f, 0.2f - i * 0.6f), Quaternion.identity, Vector3.one), 8, 0.12f, 0.12f, 0.1f, Pal.H("1A1A1A"), 0.03f, 9 + i);
-                        }
-                        for (int i = 0; i < 9; i++)
-                            for (int s = -1; s <= 1; s += 2)
-                            {
-                                Kit.Box(lb, Kit.TRS(new Vector3(s * 0.315f, 0.5f, 0.75f - i * 0.2f), Quaternion.identity, Vector3.one), new Vector3(0.02f, 0.07f, 0.09f), Pal.H("FFD98A"));
-                                if (i % 2 == 0) Kit.Box(lb, Kit.TRS(new Vector3(s * 0.255f, 0.8f, 0.35f - i * 0.12f), Quaternion.identity, Vector3.one), new Vector3(0.02f, 0.06f, 0.08f), Pal.H("FFD98A"));
-                            }
-                        break;
-                    case ShipKind.Rescue:
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.12f, -0.05f), Quaternion.identity, Vector3.one), new Vector3(0.36f, 0.22f, 0.8f), Pal.H("E8742A"));
-                        Kit.Cone(mb, Kit.TRS(new Vector3(0, 0.12f, 0.35f), Quaternion.Euler(90, 0, 0), Vector3.one), 3, 0.18f, 0f, 0.25f, Pal.H("E8742A"), 0.02f, 4, true);
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.34f, -0.12f), Quaternion.identity, Vector3.one), new Vector3(0.28f, 0.24f, 0.32f), Pal.H("F2F0EA"));
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.12f, -0.05f), Quaternion.identity, Vector3.one), new Vector3(0.38f, 0.04f, 0.82f), Pal.H("1E4FA8"));
-                        Kit.Ico(lb, Kit.TRS(new Vector3(0, 0.55f, -0.12f), Quaternion.identity, Vector3.one * 0.07f), 0, Pal.H("7FB8FF"), 0f, 0f, 1);
-                        break;
-                    default: // sloops: fishing, pirate, leaky, ghost
-                        bool pirate = kind == ShipKind.Pirate, ghost = kind == ShipKind.Ghost, leaky = kind == ShipKind.Leaky;
-                        Color hullC = ghost ? new Color(0.75f, 1f, 0.85f) : pirate ? Pal.H("2A211C") : leaky ? Pal.H("6E5238") : Pal.H("B23B2E");
-                        Kit.Box(mb, Kit.TRS(new Vector3(0, 0.1f, -0.05f), Quaternion.identity, Vector3.one), new Vector3(0.34f, 0.2f, 0.7f), hullC);
-                        Kit.Cone(mb, Kit.TRS(new Vector3(0, 0.1f, 0.3f), Quaternion.Euler(90, 0, 0), Vector3.one), 3, 0.17f, 0f, 0.25f, hullC, 0.02f, 4, true);
-                        Kit.Cone(mb, Kit.TRS(new Vector3(0, 0.2f, 0f), Quaternion.identity, Vector3.one), 4, 0.025f, 0.02f, 0.85f, ghost ? hullC : Pal.H("5B4636"), 0.05f, 5, false);
-                        Color sail = ghost ? new Color(0.85f, 1f, 0.9f) : pirate ? Pal.H("15171A") : leaky ? Pal.H("CFC6B0") : Pal.H("EFE9DC");
-                        mb.Tri(id, new Vector3(0, 0.28f, -0.05f), new Vector3(0, 1.0f, 0.0f), new Vector3(0, 0.3f, -0.4f), sail, Vector3.right);
-                        mb.Tri(id, new Vector3(0, 0.3f, 0.05f), new Vector3(0, 0.95f, 0.04f), new Vector3(0, 0.3f, 0.35f), sail * 0.92f, Vector3.right);
-                        if (!pirate && !ghost) Kit.Box(mb, Kit.TRS(new Vector3(0, 0.28f, -0.22f), Quaternion.identity, Vector3.one), new Vector3(0.22f, 0.16f, 0.18f), Pal.H("E8DCC3"));
-                        if (!pirate) Kit.Ico(lb, Kit.TRS(new Vector3(0, 1.02f, 0f), Quaternion.identity, Vector3.one * 0.07f), 0, ghost ? new Color(0.5f, 1f, 0.7f) : Pal.H("FFD36B"), 0f, 0f, 1);
-                        break;
-                }
-                meshes[k] = mb.Build("ship" + k);
-                lights[k] = lb.Count > 0 ? lb.Build("lights" + k) : null;
-            }
+            if (glowMesh != null) return;
             var gm = new MB();
             Kit.Ico(gm, Matrix4x4.identity, 1, new Color(0.5f, 0.38f, 0.16f), 0f, 0f, 1);
             glowMesh = gm.Build("lglow");
@@ -124,19 +66,20 @@ namespace Lighthouse
             go = new GameObject(spec.name);
             go.transform.SetParent(parent, false);
             bool ghost = k == ShipKind.Ghost;
-            body = World.MeshObj("Body", meshes[(int)k], ghost ? World.GhostMat : World.Lit, go.transform).transform;
+            var art = ShipArt.Get(k);
+            body = World.MeshObj("Body", art.body, ghost ? World.GhostMat : World.Lit, go.transform).transform;
             hull = body.GetComponent<Renderer>();
-            if (lights[(int)k] != null)
+            if (art.lights != null)
             {
-                var l = World.MeshObj("Lights", lights[(int)k], World.Lit, body);
+                var l = World.MeshObj("Lights", art.lights, World.Lit, body);
                 lantern = l.GetComponent<Renderer>();
                 mpb.Clear();
                 mpb.SetFloat("_Emission", 1f);
                 lantern.SetPropertyBlock(mpb);
-                // soft additive halo so lanterns read from far away in first person
+                // soft additive halo so lights read from far away in first person
                 var g = World.MeshObj("Glow", glowMesh, World.Glow, body);
-                g.transform.localPosition = k == ShipKind.Liner ? new Vector3(0, 0.6f, 0) : k == ShipKind.Freighter ? new Vector3(0, 0.72f, -0.6f) : k == ShipKind.Rescue ? new Vector3(0, 0.55f, -0.12f) : new Vector3(0, 1.02f, 0f);
-                g.transform.localScale = Vector3.one * (k == ShipKind.Liner ? 1.6f : 0.9f);
+                g.transform.localPosition = art.glow;
+                g.transform.localScale = Vector3.one * art.glowSize;
                 glow = g.GetComponent<Renderer>();
             }
 
@@ -150,6 +93,16 @@ namespace Lighthouse
             ring.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
             ring.receiveShadows = false;
             ring.positionCount = 0;
+        }
+
+        /// <summary>Turns this ghost into the Ghost Galleon boss: huge, slow to banish, circles the bay.</summary>
+        public void MakeBoss()
+        {
+            boss = true;
+            bossScale = 3.2f;
+            spec = new ShipSpec { name = "Ghost Galleon", speed = 0.5f, lockTime = 14f, radius = 0.6f, hold = 99f, reward = 400, friendly = false };
+            pos = new Vector2(0f, 48f);
+            dir = Vector2.right;
         }
 
         public void GiveSailor(Vector2 at, Transform parent)
@@ -298,6 +251,18 @@ namespace Lighthouse
         int StepGhost(float dt, float lockMul)
         {
             float speed = spec.speed * World.S;
+            if (boss)
+            {
+                // circles the bay; the beam wears it down slowly, and it heals in the dark
+                if (lit) progress += dt * lockMul / spec.lockTime;
+                else progress = Mathf.Max(0f, progress - dt * 0.015f);
+                if (progress >= 1f) { state = ShipState.Wrecked; stateT = 0f; return 7; }
+                float ang = Mathf.Atan2(pos.y, pos.x) - dt * 0.05f;
+                Vector2 np = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang)) * 48f;
+                dir = (np - pos).sqrMagnitude > 1e-6f ? (np - pos).normalized : dir;
+                pos = np;
+                return 0;
+            }
             Vector2 goal = chase != null && chase.Active ? chase.pos : Vector2.zero;
             Vector2 to = goal - pos;
             if (lit)
@@ -361,13 +326,12 @@ namespace Lighthouse
 
             go.transform.position = new Vector3(pos.x, y, pos.y);
             go.transform.rotation = Quaternion.Euler(pitch, yaw, roll);
-            float ks = kind == ShipKind.Freighter ? 1.15f : 1f;
-            go.transform.localScale = Vector3.one * Mathf.Max(0.01f, scale) * ModelScale * ks;
+            go.transform.localScale = Vector3.one * Mathf.Max(0.01f, scale) * ModelScale * bossScale;
 
             if (kind == ShipKind.Ghost)
             {
                 // ghosts only show in the light, with a faint shimmer now and then
-                bool shimmer = Mathf.PerlinNoise(t * 0.7f, pos.x * 0.1f) > 0.72f;
+                bool shimmer = boss || Mathf.PerlinNoise(t * 0.7f, pos.x * 0.1f) > 0.72f;
                 hidden = !lit && !shimmer && state == ShipState.Sailing;
             }
             else hidden = fogHides && !lit && state == ShipState.Sailing;

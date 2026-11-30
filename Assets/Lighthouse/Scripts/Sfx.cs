@@ -212,6 +212,22 @@ namespace Lighthouse
                 return gw2 * 3.5f * Mathf.Sin(Mathf.PI * Mathf.Clamp01(t / 2.5f));
             });
 
+            // Flare: whoosh up and a pop
+            float fl = 0f;
+            Synth("flare", 1.6f, t =>
+            {
+                fl += (N() - fl) * 0.3f;
+                float whoosh = t < 0.9f ? fl * Mathf.Sin(Mathf.PI * t / 0.9f) * 0.5f : 0f;
+                float pop = t > 0.9f ? (N() * 0.6f + Mathf.Sin(TAU * 90f * t) * 0.5f) * Mathf.Exp(-(t - 0.9f) * 9f) : 0f;
+                return whoosh + pop;
+            });
+
+            // Radio: crackle and a short beep
+            Synth("radio", 0.45f, t => (N() * 0.25f * (0.5f + 0.5f * Mathf.Sin(TAU * 13f * t)) + (t > 0.3f ? Mathf.Sin(TAU * 1400f * t) * 0.2f : 0f)) * Env(t, 0.005f, 3f));
+
+            // Harbour gun: deep boom
+            Synth("boom", 2f, t => (Mathf.Sin(TAU * Mathf.Lerp(80f, 35f, Mathf.Clamp01(t)) * t) * 0.8f + N() * 0.5f * Mathf.Exp(-t * 6f)) * Env(t, 0.002f, 2.2f));
+
             // Crank ratchet click
             Synth("crank", 0.06f, t => (N() * 0.6f + Mathf.Sin(TAU * 2400f * t) * 0.4f) * Env(t, 0.0005f, 90f) * 0.6f);
 
