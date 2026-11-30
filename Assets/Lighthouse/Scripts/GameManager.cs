@@ -486,8 +486,8 @@ namespace Lighthouse
             if (def.mode == Mode.Endless) { kind = EndlessKind(); spawned++; }
             else kind = order[spawned++];
             Vector2 p;
-            if (rnd.NextDouble() < 0.7) p = new Vector2((-6.5f + (float)rnd.NextDouble() * 13f) * World.S, World.MaxZ - 0.5f);
-            else p = new Vector2(rnd.NextDouble() < 0.5 ? World.MinX + 0.5f : World.MaxX - 0.5f, (13f + (float)rnd.NextDouble() * 9f) * World.S);
+            if (rnd.NextDouble() < 0.7) p = new Vector2((-8f + (float)rnd.NextDouble() * 16f) * World.S, World.MaxZ + 16f + (float)rnd.NextDouble() * 8f);   // far out at sea
+            else p = new Vector2(rnd.NextDouble() < 0.5 ? World.MinX - 14f : World.MaxX + 14f, (15f + (float)rnd.NextDouble() * 10f) * World.S);
             int h = p.x < -1.5f ? 0 : p.x > 1.5f ? 1 : rnd.Next(2);
             var ship = new Ship(kind, p, h, shipRoot, mpb) { holdMul = 1f + 0.1f * Save.Level(Upgrade.Lamp) };
             ships.Add(ship);
@@ -533,7 +533,7 @@ namespace Lighthouse
             shakeT = 0.4f;
         }
 
-        float SpawnInterval => def.mode == Mode.Endless ? Mathf.Lerp(5f, 1.8f, Mathf.Clamp01(playT / 420f)) : def.interval;
+        float SpawnInterval => (def.mode == Mode.Endless ? Mathf.Lerp(5f, 1.8f, Mathf.Clamp01(playT / 600f)) : def.interval) * 1.25f;
 
         void UpdatePlaying(float dt)
         {

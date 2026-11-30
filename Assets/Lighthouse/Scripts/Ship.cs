@@ -21,6 +21,8 @@ namespace Lighthouse
         public bool lit, hidden;
         public int harbour;
         public const float ModelScale = 1.7f;
+        /// <summary>Overall sailing speed: boats sail slower so there is time to spot them far out.</summary>
+        public const float SpeedK = 0.6f;
         public float Rad => spec.radius * ModelScale * bossScale;
 
         // rescue
@@ -163,7 +165,7 @@ namespace Lighthouse
 
             curse = Mathf.Max(0f, curse - dt);
             if (curse > 0f) drift *= 2.2f;
-            float speed = spec.speed * World.S;
+            float speed = spec.speed * World.S * SpeedK;
             Vector2 toH = Target - pos;
             float distH = toH.magnitude;
 
@@ -267,13 +269,13 @@ namespace Lighthouse
             }
 
             if (Target == HarbourP && distH < 2.4f) { state = ShipState.Arrived; stateT = 0f; return 3; }
-            if (pos.x < World.MinX - 6f || pos.x > World.MaxX + 6f || pos.y > World.MaxZ + 6f || pos.y < World.MinZ - 6f) { state = ShipState.Gone; DropSailor(); return 4; }
+            if (pos.x < World.MinX - 24f || pos.x > World.MaxX + 24f || pos.y > World.MaxZ + 32f || pos.y < World.MinZ - 6f) { state = ShipState.Gone; DropSailor(); return 4; }
             return 0;
         }
 
         int StepGhost(float dt, float lockMul)
         {
-            float speed = spec.speed * World.S;
+            float speed = spec.speed * World.S * SpeedK;
             if (boss)
             {
                 // circles the bay; the beam wears it down slowly, and it heals in the dark

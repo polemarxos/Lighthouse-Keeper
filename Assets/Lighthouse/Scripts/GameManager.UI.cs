@@ -680,6 +680,8 @@ namespace Lighthouse
             // radio
             if (radioT > 0f)
                 Label(R(20, VH - 350 - BottomInset, VW - 40, 50), radioText, new GUIStyle(sText) { fontSize = F(21), fontStyle = FontStyle.Bold }, new Color(0.75f, 1f, 0.8f, Mathf.Clamp01(radioT)));
+            // through the telescope: names, and early warning markers for pirates and ghosts
+            if (zoomOn) DrawZoomTags();
             // telescope + shutter
             var zr = ZoomRect();
             GUI.Box(zr, GUIContent.none, zoomOn ? sBtnSel : sPanel);
@@ -708,6 +710,31 @@ namespace Lighthouse
             // lamp oil gauge (small, left of the crank gauge)
             if (reservoir < 0.5f)
                 Label(R(VW - 420, VH - 274 - BottomInset, 200, 30), "Lamp oil " + Mathf.RoundToInt(reservoir * 100) + "%", new GUIStyle(sText) { alignment = TextAnchor.MiddleRight, fontSize = F(18) }, Pal.H("FFB060"));
+        }
+
+        void DrawZoomTags()
+        {
+            var tag = new GUIStyle(sText) { fontSize = F(19), fontStyle = FontStyle.Bold, wordWrap = false };
+            foreach (var s in ships)
+            {
+                if (!s.Active) continue;
+                bool ghost = s.kind == ShipKind.Ghost, pirate = s.kind == ShipKind.Pirate;
+                if (s.hidden && !ghost && !pirate) continue;
+                var sp = cam.WorldToScreenPoint(new Vector3(s.pos.x, 3.5f + s.Rad, s.pos.y));
+                if (sp.z < 0 || sp.x < 0 || sp.x > Screen.width || sp.y < 0 || sp.y > Screen.height) continue;
+                string text; Color col;
+                if (pirate) { text = "PIRATE"; col = Pal.H("FF5A4A"); }
+                else if (ghost) { text = s.boss ? "GHOST GALLEON" : "GHOST"; col = Pal.H("7CFFB0"); }
+                else { text = s.spec.name + (s.nameIdx >= 0 ? " '" + ShipNames.All[s.nameIdx] + "'" : ""); col = s.state == ShipState.Locked ? Pal.H("8CFF9E") : Color.white; }
+                float y = Screen.height - sp.y;
+                if (pirate || ghost)
+                {
+                    GUI.color = new Color(col.r, col.g, col.b, 0.85f);
+                    GUI.DrawTexture(new Rect(sp.x - 9 * ui, y + 26 * ui, 18 * ui, 18 * ui), tRound);
+                    GUI.color = Color.white;
+                }
+                Label(new Rect(sp.x - 250 * ui, y, 500 * ui, 28 * ui), text + "  " + Mathf.RoundToInt(s.pos.magnitude) + " m", tag, col);
+            }
         }
 
         // ---------------- end of night ----------------
