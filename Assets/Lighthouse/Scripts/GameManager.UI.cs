@@ -358,7 +358,7 @@ namespace Lighthouse
                     GUI.Box(R(24, y, VW - 48, 118), GUIContent.none, sPanel);
                     Label(R(48, y + 6, VW - 300, 30), u.room.ToUpper() + (t2 ? "  ·  TIER II" : ""), new GUIStyle(desc) { fontSize = F(17) }, t2 ? Pal.H("C8A0FF") : Pal.H("FFD36B"));
                     Label(R(48, y + 28, VW - 300, 40), u.name, name);
-                    Label(R(48, y + 66, VW - 300, 30), u.desc, new GUIStyle(desc) { fontSize = F(18), wordWrap = false, clipping = TextClipping.Clip }, new Color(0.8f, 0.86f, 0.95f));
+                    Label(R(48, y + 66, VW - 310, 30), u.desc, new GUIStyle(desc) { fontSize = F(18), wordWrap = false }, new Color(0.8f, 0.86f, 0.95f));
                     int shown = t2 ? lvl - u.max : lvl;
                     for (int p = 0; p < u.max; p++)
                     {
