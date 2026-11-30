@@ -23,6 +23,8 @@ namespace Lighthouse
         Rect HornRect() => R(VW / 2 - 110, VH - 170 - BottomInset, 200, 110);
         Rect FlareRect() => R(28, VH - 290 - BottomInset, 210, 100);
         Rect ChoreRect() => R(VW / 2 - 110, VH - 290 - BottomInset, 200, 100);
+        Rect ZoomRect() => R(VW - 112, 124 + TopInset, 90, 90);
+        Rect ShutterRect() => R(28, VH - 410 - BottomInset, 210, 100);
 
         static Texture2D Rounded(Color c, int size = 48, int rad = 18)
         {
@@ -151,6 +153,7 @@ namespace Lighthouse
         string NightTitle => def.mode == Mode.Endless ? "Endless Night  ·  " + def.Region.name
             : def.mode == Mode.Daily ? "Daily Night  ·  " + def.Region.name
             : def.mode == Mode.Boss ? "Boss Night  ·  " + def.name
+            : def.mode == Mode.Tutorial ? def.name
             : (def.stormMode ? "STORM  " : "") + "Night " + (night + 1) + "  " + def.name;
 
         void OnGUI()
@@ -166,7 +169,7 @@ namespace Lighthouse
                 case State.Logbook: DrawCollection(); break;
                 case State.Ranks: DrawRanks(); break;
                 case State.Intro: DrawIntro(); break;
-                case State.Playing: DrawGlass(); DrawHud(); DrawHudExtras(); break;
+                case State.Playing: DrawGlass(); DrawHud(); DrawHudExtras(); DrawTutorial(); break;
                 case State.Paused: DrawGlass(); DrawHud(); DrawHudExtras(); DrawPause(); break;
                 case State.Dawn: DrawEnd(true); break;
                 case State.Failed: DrawEnd(false); break;
@@ -198,7 +201,11 @@ namespace Lighthouse
             RankBar(y + 172);
 
             float by = y + 236, bw = 460, bx = VW / 2 - bw / 2, bh = 80, gap = 92;
-            if (Btn(R(bx, by, bw, bh + 8), "PLAY")) { nightsTab = Mathf.Clamp(Levels.RegionOf(FirstUnfinished()), 0, 3); state = State.Nights; }
+            if (Btn(R(bx, by, bw, bh + 8), "PLAY"))
+            {
+                if (!TutorialDone && Save.Stars(0) < 0) StartTutorial();
+                else { nightsTab = Mathf.Clamp(Levels.RegionOf(FirstUnfinished()), 0, 3); state = State.Nights; }
+            }
             by += gap + 8;
             bool extras = Levels.ExtrasUnlocked;
             if (GUI.Button(R(bx, by, bw, bh), extras ? "ENDLESS NIGHT" : "ENDLESS  (finish region 1)", extras ? sBtnSmall : sBtnOffSmall) && extras)
@@ -535,9 +542,9 @@ namespace Lighthouse
             Dim(0.5f);
             float y = 24 + TopInset;
             string head = def.mode == Mode.Campaign ? (def.stormMode ? "STORM MODE  ·  " : "") + "NIGHT " + (night + 1) + "  ·  " + def.Region.name.ToUpper()
-                : def.mode == Mode.Endless ? "ENDLESS NIGHT" : def.mode == Mode.Boss ? "BOSS NIGHT" : "DAILY NIGHT  ·  " + System.DateTime.Now.ToString("d MMM");
+                : def.mode == Mode.Endless ? "ENDLESS NIGHT" : def.mode == Mode.Boss ? "BOSS NIGHT" : def.mode == Mode.Tutorial ? "TUTORIAL" : "DAILY NIGHT  ·  " + System.DateTime.Now.ToString("d MMM");
             Label(R(0, y, VW, 40), head, new GUIStyle(sText) { fontSize = F(24) }, def.stormMode || def.mode == Mode.Boss ? Pal.H("FF9A5A") : Pal.H("FFD36B"));
-            Label(R(20, y + 36, VW - 40, 76), def.mode == Mode.Campaign || def.mode == Mode.Boss ? def.name : def.Region.name, new GUIStyle(sBig) { fontSize = F(56) }, Color.white);
+            Label(R(20, y + 36, VW - 40, 76), def.mode == Mode.Campaign || def.mode == Mode.Boss || def.mode == Mode.Tutorial ? def.name : def.Region.name, new GUIStyle(sBig) { fontSize = F(56) }, Color.white);
             GUI.Box(R(30, y + 116, VW - 60, 230), GUIContent.none, sPanel);
             Label(R(56, y + 128, VW - 112, 210), def.log, new GUIStyle(sLeft) { fontSize = F(22) }, new Color(0.9f, 0.93f, 1f));
             float ly = y + 354;
@@ -557,7 +564,7 @@ namespace Lighthouse
                 Label(R(30, ly, VW - 60, 30), "Goals (+" + ObjectiveBonus + " coins each):  " + ObjText[objectives[0]] + (objectives.Count > 1 ? "  ·  " + ObjText[objectives[1]] : ""), new GUIStyle(sSmall) { fontSize = F(19) }, Pal.H("A8FFD0"));
                 ly += 40;
             }
-            if (def.mode != Mode.Daily)
+            if (def.mode != Mode.Daily && def.mode != Mode.Tutorial)
             {
                 // preparation
                 Label(R(30, ly, VW - 60, 30), "PREPARE  (paid when you light the lamp)", new GUIStyle(sSmall) { fontSize = F(18), fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
@@ -593,7 +600,7 @@ namespace Lighthouse
                 }
                 ly += 130;
             }
-            else
+            else if (def.mode == Mode.Daily)
             {
                 Label(R(0, ly, VW, 40), "Today's best: " + Save.DailyBest(Levels.DayKey).ToString("N0") + "    Streak: " + Save.DailyStreak + " days", sSmall, Pal.H("FFE7A3"));
                 ly += 44;
@@ -601,11 +608,11 @@ namespace Lighthouse
             if (def.mode == Mode.Campaign && !def.stormMode && Save.Stars(night) >= 0) Stars(VW / 2, ly, 40, Save.Stars(night));
             if (def.mode == Mode.Campaign && def.stormMode && Save.GoldStars(night) >= 0) Stars(VW / 2, ly, 40, Save.GoldStars(night), true);
             if (def.mode == Mode.Endless) Label(R(0, ly, VW, 40), "Your best: " + Save.EndlessBest + " ships", sSmall, Pal.H("FFE7A3"));
-            if (def.mode != Mode.Daily && Save.Oil == 0) Label(R(0, VH - 260 - BottomInset, VW, 34), "No oil left: the lamp will burn dim", sSmall, Pal.H("FF7A6A"));
+            if (def.mode != Mode.Daily && def.mode != Mode.Tutorial && Save.Oil == 0) Label(R(0, VH - 260 - BottomInset, VW, 34), "No oil left: the lamp will burn dim", sSmall, Pal.H("FF7A6A"));
 
             if (Btn(R(VW / 2 - 220, VH - 220 - BottomInset, 440, 100), "LIGHT THE LAMP" + (PrepTotal > 0 && def.mode != Mode.Daily ? "  -" + PrepTotal + "c" : "")))
             {
-                if (def.mode != Mode.Daily) { if (Save.Coins >= PrepTotal) Save.Coins -= PrepTotal; else { prepReinforce = prepFlare = prepWick = prepOil = false; } }
+                if (def.mode != Mode.Daily && def.mode != Mode.Tutorial) { if (Save.Coins >= PrepTotal) Save.Coins -= PrepTotal; else { prepReinforce = prepFlare = prepWick = prepOil = false; } }
                 BeginNight();
             }
             if (Btn(R(VW / 2 - 160, VH - 108 - BottomInset, 320, 84), "BACK", sBtnSmall))
@@ -673,6 +680,13 @@ namespace Lighthouse
             // radio
             if (radioT > 0f)
                 Label(R(20, VH - 350 - BottomInset, VW - 40, 50), radioText, new GUIStyle(sText) { fontSize = F(21), fontStyle = FontStyle.Bold }, new Color(0.75f, 1f, 0.8f, Mathf.Clamp01(radioT)));
+            // telescope + shutter
+            var zr = ZoomRect();
+            GUI.Box(zr, GUIContent.none, zoomOn ? sBtnSel : sPanel);
+            Label(zr, zoomOn ? "x2.5" : "ZOOM", new GUIStyle(sText) { fontSize = F(20), fontStyle = FontStyle.Bold });
+            var shr = ShutterRect();
+            GUI.Box(shr, GUIContent.none, shutterHeld ? sBtnSel : sPanel);
+            Label(shr, shutterHeld ? "SHUTTER\n<size=" + F(15) + ">closed</size>" : "SHUTTER\n<size=" + F(15) + ">hold to darken</size>", new GUIStyle(sText) { fontSize = F(22), fontStyle = FontStyle.Bold });
             // flare button
             if (Save.Level(Upgrade.Flares) > 0 || flaresLeft > 0)
             {
@@ -840,21 +854,25 @@ namespace Lighthouse
 
         void DrawSettings()
         {
-            Dim(0.6f);
-            float top = 50 + TopInset;
-            Label(R(0, top, VW, 60), "SETTINGS", sMid, Pal.H("FFE7A3"));
-            float y = top + 100;
+            Dim(0.65f);
+            float top = 30 + TopInset;
+            Label(R(0, top, VW, 56), "SETTINGS", sMid, Pal.H("FFE7A3"));
+            float y = top + 70;
             DrawNameField(y);
-            y += 100;
-            if (Btn(R(VW / 2 - 220, y, 440, 90), "Sound: " + (Save.Sound ? "ON" : "OFF"), sBtnSmall)) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
-            if (Btn(R(VW / 2 - 220, y + 106, 440, 90), "Vibration: " + (Save.Vibrate ? "ON" : "OFF"), sBtnSmall)) Save.Vibrate = !Save.Vibrate;
-            Label(R(40, y + 220, VW - 80, 520),
-                "<b>How to play</b>\nYou stand in the lamp room. Drag left/right to turn and up/down to look near or far: the beam only lights the band of sea you look at, so you can light one boat and skip a pirate next to it. Hold the beam on a boat until its ring fills. The ring empties in the dark: light it again before it runs out.\nChores: wipe the glass, trim the wick, pour oil. Light floating bottles and crates to collect them.\n" +
-                "Boats in the dark drift onto the rocks. Listen for bells (new boats) and horns (danger). 3 wrecks lose the night; a liner counts as 2.\n" +
-                "Pirates: keep them OUT of the light. Lifeboats: light them to the sailor, then home. Leaking boats lose their way fast. Ghost ships: hold the beam on them to banish them before they reach a boat. Whales wreck anything when they surface.",
-                new GUIStyle(sText) { fontSize = F(22), alignment = TextAnchor.UpperLeft }, new Color(0.85f, 0.9f, 1f));
-            Label(R(0, VH - 170 - BottomInset, VW, 36), "Version " + Application.version, sSmall, new Color(1, 1, 1, 0.5f));
-            if (Btn(R(VW / 2 - 160, VH - 120 - BottomInset, 320, 86), "BACK", sBtnSmall)) state = State.Title;
+            y += 86;
+            float bw = (VW - 70) / 2f;
+            if (Btn(R(30, y, bw, 80), "Sound: " + (Save.Sound ? "ON" : "OFF"), sBtnSmall)) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
+            if (Btn(R(40 + bw, y, bw, 80), "Vibration: " + (Save.Vibrate ? "ON" : "OFF"), sBtnSmall)) Save.Vibrate = !Save.Vibrate;
+            y += 96;
+            DrawCloudPanel(y);
+            y += 316;
+            if (Btn(R(VW / 2 - 200, y, 400, 74), "REPLAY TUTORIAL", sBtnSmall)) StartTutorial();
+            y += 88;
+            Label(R(36, y, VW - 72, VH - y - 150 - BottomInset),
+                "Drag left/right to turn, up/down to look near or far: the beam only lights the band of sea you look at. Hold it on a boat until its ring fills; light locked boats again before the ring empties. Keep pirates dark (SHUTTER helps), banish ghosts, guide lifeboats to sailors. ZOOM brings far boats closer.",
+                new GUIStyle(sText) { fontSize = F(19), alignment = TextAnchor.UpperLeft }, new Color(0.85f, 0.9f, 1f));
+            Label(R(0, VH - 150 - BottomInset, VW, 32), "Version " + Application.version, new GUIStyle(sSmall) { fontSize = F(18) }, new Color(1, 1, 1, 0.5f));
+            if (Btn(R(VW / 2 - 160, VH - 112 - BottomInset, 320, 84), "BACK", sBtnSmall)) state = State.Title;
         }
 
         void DrawPause()
@@ -869,7 +887,8 @@ namespace Lighthouse
 
         void Restart()
         {
-            if (def.mode == Mode.Campaign && def.stormMode) Load(Levels.StormVersion(night));
+            if (def.mode == Mode.Tutorial) StartTutorial();
+            else if (def.mode == Mode.Campaign && def.stormMode) Load(Levels.StormVersion(night));
             else if (def.mode == Mode.Campaign) LoadNight(night);
             else if (def.mode == Mode.Boss) Load(Bosses.Make(def.boss));
             else if (def.mode == Mode.Daily) Load(Levels.Daily());

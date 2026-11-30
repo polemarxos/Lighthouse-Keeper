@@ -74,7 +74,7 @@ namespace Lighthouse
             int guard = 0;
             while (guard++ < 400 && mq.TryGet(out string topic, out string text))
             {
-                try { RouteLb(topic, text); } catch (Exception e) { Debug.LogWarning("[Lighthouse] net: " + e.Message); }
+                try { if (!RouteSave(topic, text)) RouteLb(topic, text); } catch (Exception e) { Debug.LogWarning("[Lighthouse] net: " + e.Message); }
             }
         }
 

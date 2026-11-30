@@ -4,13 +4,14 @@
 
 An Android game in Unity 6 where you play the last keeper on a lonely rock. Each night, boats need your light to get past the reefs. You stand in the lamp room, in first person: drag to look around, and the beam shines where you look. Hold it on a boat until its ring fills: it locks on and steers for the harbour. The lock fades in the dark, so keep coming back to light it again. Boats left in the dark drift onto the rocks, and 3 wrecks lose the night.
 
-## Game (0.5.0)
+## Game (0.6.0)
 - **First person from the lamp room**: drag left/right to turn and up/down to look near or far. The beam only lights the band of sea you look at, so you can light one boat and skip a pirate beside it. Brass window frames, the great lens below you, rain on the glass in storms, moonlight on the water and clouds.
 - **40 handmade nights in 4 regions** with a story about the old keeper Elias, plus **4 boss nights** (the Kraken, the Pirate Armada, the Hurricane, the Ghost Galleon) and **Storm Mode** (New Game+, gold stars).
 - **Boats**: fishing smacks, freighters, lifeboats, leaking boats, liners, pirates and ghost ships, all detailed low-poly models with running lights.
 - **During a night**: two goals, lamp chores (wipe the glass, trim the wick, pour oil), bottles (20 secret letters) and crates, signal flares, the radio, squalls, gusts, fog, whales and icebergs.
 - **Between nights**: lamp repairs and oil, 14 upgrades with tier II, beam colours and tower paints, a weather forecast with preparation, challenge modifiers for bigger rewards.
 - **Progress**: 42 medals, 30 keeper ranks, a collection (logbook, letters, ship's log with 60 named ships), Endless Night, the Daily Night and an online Keepers board on the Games Hub server (MQTT, `bg/lighthouse/lb/<id>`).
+- **Also**: telescope zoom, lamp shutter, wreck debris and foam wakes, a guided tutorial night, and cloud save on the Games Hub server (`bg/lighthouse/save/<code>`, restore with your code on a new phone).
 - Everything is procedural (low-poly meshes and synthesised sound), so the only asset is the app icon.
 
 ## Controls
@@ -22,6 +23,8 @@ An Android game in Unity 6 where you play the last keeper on a lonely rock. Each
 | FOGHORN button (after buying it) | H |
 | FLARE button (after buying flares) | F |
 | Chore button (wipe / trim / pour) | C |
+| ZOOM button (telescope) | |
+| SHUTTER button (hold) | S |
 | II or Back: pause | Esc |
 
 ## Build the APK on GitHub (no Unity install needed)
@@ -43,6 +46,7 @@ Assets/Lighthouse/Scripts/
   GameManager.Weather.cs  squalls, gusts, fog banks, lightning
   GameManager.Ranks.cs    online Keepers board
   GameManager.Extras.cs   goals, chores, bottles and crates, flares, radio, bosses, medals, XP
+  GameManager.More.cs     tutorial night, wreckage, cloud save
   Progress.cs        medals, ranks, styles, letters, ship names, modifiers, boss nights
   ShipArt.cs         the detailed ship models
   Mqtt.cs            tiny MQTT client for the Games Hub server

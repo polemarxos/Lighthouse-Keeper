@@ -97,7 +97,7 @@ namespace Lighthouse
             world.Init();
             world.LampTop.SetActive(false); // first person: we stand in the lamp room
             RefreshLook();
-            world.Surfaced = r => { if (state == State.Playing) { Pop("WHALE!", r.p, Pal.H("9FD8FF")); Sfx.I.Play("whale", 0.6f, 1f, Pan(r.p)); } };
+            world.Surfaced = r => { if (state == State.Playing) { Pop("WHALE!", r.p, Pal.H("9FD8FF")); Sfx.I.Play("whale", 0.6f, 1f, Pan(r.p)); Stats.Add("whales"); } };
             BuildBeam();
             halo.gameObject.SetActive(false); // we are standing inside the lamp room
             shipRoot = new GameObject("Ships").transform;
@@ -145,8 +145,13 @@ namespace Lighthouse
             fitW = Screen.width; fitH = Screen.height;
             float aspect = Mathf.Max(0.3f, (float)Screen.width / Mathf.Max(1, Screen.height));
             float v = 2f * Mathf.Atan(Mathf.Tan(25f * Mathf.Deg2Rad) / aspect) * Mathf.Rad2Deg;
-            cam.fieldOfView = Mathf.Clamp(v, 45f, 80f);
+            baseFov = Mathf.Clamp(v, 45f, 80f);
+            cam.fieldOfView = baseFov;
         }
+
+        float baseFov = 60f;
+        bool zoomOn, shutterHeld;
+        float ZoomK => zoomOn && (state == State.Playing || state == State.Paused) ? 0.4f : 1f;
 
         void PlaceCamera(float dt)
         {
@@ -154,6 +159,7 @@ namespace Lighthouse
             if (shakeT > 0f) { shakeT -= dt; shake = Random.insideUnitSphere * 0.12f * shakeT; }
             cam.transform.position = new Vector3(0f, EyeY, 0f) + shake;
             cam.transform.rotation = Quaternion.Euler(lookPitch, beamYaw, 0f);
+            cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, baseFov * ZoomK, dt * 10f);
         }
 
         // ---------------- the beam ----------------
@@ -247,8 +253,8 @@ namespace Lighthouse
             {
                 if (TryDrag(out Vector2 d))
                 {
-                    targetYaw += d.x / Mathf.Max(1, Screen.width) * 110f;
-                    lookPitch = Mathf.Clamp(lookPitch - d.y / Mathf.Max(1, Screen.height) * 70f, 2.5f, 50f);
+                    targetYaw += d.x / Mathf.Max(1, Screen.width) * 110f * ZoomK;
+                    lookPitch = Mathf.Clamp(lookPitch - d.y / Mathf.Max(1, Screen.height) * 70f * ZoomK, 2.5f, 50f);
                 }
                 float kb = 0f;
                 if (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow)) kb -= 1f;
@@ -272,7 +278,9 @@ namespace Lighthouse
             if (state == State.Playing) power *= LampCap * ChoreFactor;
             if (StormNow && Mathf.PerlinNoise(Time.time * 5f, 0.3f) > 0.78f) power *= 0.25f;
             if (state == State.Playing && lampCondAtStart < 40 && Mathf.PerlinNoise(Time.time * 3f, 7.7f) > 0.8f) power *= 0.4f; // worn lamp sputters
-            beamPower = Mathf.MoveTowards(beamPower, power, dt * 6f);
+            shutterHeld = state == State.Playing && HeldIn(ShutterRect(), KeyCode.S);
+            if (shutterHeld) power = 0f;
+            beamPower = Mathf.MoveTowards(beamPower, power, dt * (shutterHeld ? 16f : 6f));
 
             beamT.position = new Vector3(0f, LampY, 0f);
             beamT.rotation = Quaternion.Euler(0f, beamYaw, 0f);
@@ -373,6 +381,8 @@ namespace Lighthouse
         bool HudPress(Vector2 g)
         {
             if (PauseRect().Contains(g)) { Pause(); return true; }
+            if (ZoomRect().Contains(g)) { zoomOn = !zoomOn; Sfx.I.Play("ui", 0.4f, zoomOn ? 1.2f : 0.9f); return true; }
+            if (ShutterRect().Contains(g)) { Sfx.I.Play("crank", 0.5f, 0.6f); return true; }
             if (def.clockwork && CrankRect().Contains(g)) { Crank(); return true; }
             if (flaresLeft > 0 && FlareRect().Contains(g)) { FireFlare(); return true; }
             if (ChoreNeeded != null && ChoreRect().Contains(g)) { ChorePress(); return true; }
@@ -447,8 +457,8 @@ namespace Lighthouse
         /// <summary>LIGHT THE LAMP: burn a barrel of oil (not in the Daily) and go.</summary>
         void BeginNight()
         {
-            lampCondAtStart = CurMode == Mode.Daily ? 100 : Save.LampCond;
-            if (CurMode != Mode.Daily)
+            lampCondAtStart = CurMode == Mode.Daily || CurMode == Mode.Tutorial ? 100 : Save.LampCond;
+            if (CurMode != Mode.Daily && CurMode != Mode.Tutorial)
             {
                 if (Save.Oil > 0) { Save.Oil -= 1; noOil = false; }
                 else noOil = true;
@@ -539,7 +549,8 @@ namespace Lighthouse
                 energy = Mathf.Max(0f, energy - drain * dt);
             }
 
-            if (def.mode == Mode.Endless || spawned < order.Count)
+            if (def.mode == Mode.Tutorial) UpdateTutorial(dt);
+            else if (def.mode == Mode.Endless || spawned < order.Count)
             {
                 spawnT -= dt;
                 if (spawnT <= 0f)
@@ -579,12 +590,13 @@ namespace Lighthouse
                     Sfx.I.Play("toot", 0.5f, 1f, Pan(s.pos));
                     DangerCall(s);
                 }
+                if (ev == 2 && s.kind != ShipKind.Ghost) SpawnWreckage(s);
                 if (ev != 0 && !PreEvent(s, ev)) { HandleEvent(s, ev); PostEvent(s, ev); }
             }
 
             if (strikes >= MaxStrikes) { EndNight(false); return; }
 
-            if (def.mode != Mode.Endless)
+            if (def.mode != Mode.Endless && def.mode != Mode.Tutorial)
             {
                 bool anyActive = false;
                 foreach (var s in ships) if (s.Active || s.state == ShipState.Wrecked) { anyActive = true; break; }
@@ -667,7 +679,7 @@ namespace Lighthouse
             }
         }
 
-        int MaxStrikes => Modifier.Is("onewreck") && def.mode != Mode.Daily ? 1 : 3;
+        int MaxStrikes => def.mode == Mode.Tutorial ? 99 : Modifier.Is("onewreck") && def.mode != Mode.Daily ? 1 : 3;
 
         int Score => saved * 100 + pirateSunk * 50 + ghostsBanished * 50 + rescued * 100;
 
@@ -721,6 +733,7 @@ namespace Lighthouse
             }
             bonusCoins = FinishExtras(won, mult);
             Save.Coins += lastReward + bonusCoins;
+            CloudSave(true);
             Sfx.I.Play(won ? "dawn" : "fail", 0.8f);
             state = won ? State.Dawn : State.Failed;
             Sfx.I.storm = false;
@@ -752,7 +765,9 @@ namespace Lighthouse
             if (playing) UpdatePlaying(dt);
             UpdateBeam(dt, playing);
             world.Tick(dt, Time.time, playing);
+            UpdateWreckage(dt);
             NetPump();
+            UpdateCloud(dt);
 
             bool foggy = world.fogs.Count > 0;
             for (int i = ships.Count - 1; i >= 0; i--)
@@ -826,6 +841,8 @@ namespace Lighthouse
             Sfx.I.storm = false;
             world.SetStorm(false);
             ClearFloaters();
+            ClearWreckage();
+            zoomOn = false;
             if (flareGo != null) flareGo.SetActive(false);
             if (def != null && (def.mode != Mode.Campaign || def.stormMode)) { def = Levels.Nights[night]; world.BuildNight(def); }
             RefreshLook();

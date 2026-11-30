@@ -124,9 +124,11 @@ namespace Lighthouse
             }
         }
 
-        bool ChoreButtonHeld()
+        bool ChoreButtonHeld() => HeldIn(ChoreRect(), KeyCode.C);
+
+        /// <summary>Is any finger (or the mouse, or a key) holding this HUD rectangle?</summary>
+        bool HeldIn(Rect r, KeyCode key)
         {
-            var r = ChoreRect();
             for (int i = 0; i < Input.touchCount; i++)
             {
                 var tc = Input.GetTouch(i);
@@ -135,7 +137,7 @@ namespace Lighthouse
             }
             if (Input.touchCount == 0 && Input.GetMouseButton(0))
                 return r.Contains(new Vector2(Input.mousePosition.x, Screen.height - Input.mousePosition.y));
-            return Input.GetKey(KeyCode.C);
+            return Input.GetKey(key);
         }
 
         void ChorePress()
@@ -322,7 +324,7 @@ namespace Lighthouse
         /// <summary>Applies challenge modifiers to a freshly loaded night (call from Load).</summary>
         void ApplyModifiers()
         {
-            if (def.mode == Mode.Daily) return; // the Daily is the same for everyone
+            if (def.mode == Mode.Daily || def.mode == Mode.Tutorial) return; // the Daily is the same for everyone
             if (Modifier.Is("rough")) def.drift *= 1.35f;
             if (Modifier.Is("fog")) def.fog += 3;
         }

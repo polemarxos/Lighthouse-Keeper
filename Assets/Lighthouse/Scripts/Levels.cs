@@ -34,7 +34,7 @@ namespace Lighthouse
         public bool snow, coral;
     }
 
-    public enum Mode { Campaign = 0, Endless = 1, Daily = 2, Boss = 3 }
+    public enum Mode { Campaign = 0, Endless = 1, Daily = 2, Boss = 3, Tutorial = 4 }
 
     /// <summary>One night: reef layout, the ships that come, and which mechanics are on.</summary>
     public class NightDef

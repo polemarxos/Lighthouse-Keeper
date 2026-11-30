@@ -34,6 +34,7 @@ namespace Lighthouse
         Transform body;
         Renderer hull, lantern, glow;
         LineRenderer ring;
+        TrailRenderer wake;
         const int RingSeg = 32;
 
         static Mesh glowMesh, sailorMesh;
@@ -81,6 +82,28 @@ namespace Lighthouse
                 g.transform.localPosition = art.glow;
                 g.transform.localScale = Vector3.one * art.glowSize;
                 glow = g.GetComponent<Renderer>();
+            }
+
+            // foam wake behind the stern
+            if (!ghost)
+            {
+                var wg = new GameObject("Wake");
+                wg.transform.SetParent(go.transform, false);
+                wg.transform.localPosition = new Vector3(0, 0.02f, art.body.bounds.min.z * 0.9f);
+                wake = wg.AddComponent<TrailRenderer>();
+                wake.sharedMaterial = World.Glow;
+                wake.time = 3.5f;
+                wake.minVertexDistance = 0.4f;
+                wake.widthCurve = new AnimationCurve(new Keyframe(0f, 1f), new Keyframe(1f, 3.5f));
+                wake.widthMultiplier = 0.35f * art.body.bounds.size.x * ModelScale;
+                var grad = new Gradient();
+                grad.SetKeys(new[] { new GradientColorKey(new Color(0.85f, 0.92f, 1f), 0f), new GradientColorKey(new Color(0.6f, 0.75f, 0.9f), 1f) },
+                             new[] { new GradientAlphaKey(0.32f, 0f), new GradientAlphaKey(0f, 1f) });
+                wake.colorGradient = grad;
+                wake.alignment = LineAlignment.TransformZ;
+                wg.transform.localRotation = Quaternion.Euler(90f, 0f, 0f);
+                wake.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+                wake.receiveShadows = false;
             }
 
             ringGo = new GameObject("Ring");
@@ -338,6 +361,7 @@ namespace Lighthouse
             hull.enabled = !hidden;
             if (lantern != null) lantern.enabled = !hidden && state != ShipState.Wrecked;
             if (glow != null) glow.enabled = lantern != null && lantern.enabled;
+            if (wake != null) wake.emitting = !hidden && (state == ShipState.Sailing && stun <= 0f || state == ShipState.Locked || state == ShipState.Raiding);
 
             if (sailorGo != null)
             {
