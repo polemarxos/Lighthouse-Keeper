@@ -64,7 +64,7 @@ namespace Lighthouse
 
         // ---------------- lamp chores ----------------
 
-        float grime, reservoir = 1f, wickT, assistT;
+        float grime, reservoir = 1f, wickT, assistT, wiperT;
         bool wickSmoking;
         string choreHold; float choreHoldT;
         int wickTaps;
@@ -86,7 +86,13 @@ namespace Lighthouse
 
         void UpdateChores(float dt)
         {
-            grime = Mathf.Min(1f, grime + dt * (StormNow ? 0.011f : 0.0045f));
+            grime = Mathf.Min(1f, grime + dt * (StormNow ? 0.011f : 0.0045f) * (1f - 0.25f * Save.Level(Upgrade.SaltGlass)));
+            int wiper = Save.Level(Upgrade.Wiper);
+            if (wiper > 0)
+            {
+                wiperT += dt;
+                if (wiperT >= 50f - 10f * wiper) { wiperT = 0f; if (grime > 0.05f) { grime = 0f; Sfx.I.Play("crank", 0.35f, 1.8f); } }
+            }
             reservoir = Mathf.Max(0f, reservoir - dt / (prepOil ? 300f : 150f));
             if (!prepWick && !wickSmoking)
             {

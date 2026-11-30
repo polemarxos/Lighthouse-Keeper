@@ -195,6 +195,7 @@ namespace Lighthouse
         void DrawTitle()
         {
             Dim(0.25f);
+            GUI.enabled = loginDay <= 0; // the daily reward panel sits on top
             float y = 30 + TopInset;
             Label(R(0, y, VW, 80), "LIGHTHOUSE", new GUIStyle(sBig) { fontSize = F(64) }, Pal.H("FFE7A3"));
             Label(R(0, y + 62, VW, 110), "KEEPER", new GUIStyle(sHuge) { fontSize = F(100) }, Color.white);
@@ -229,6 +230,25 @@ namespace Lighthouse
             if (Save.LampCond < 50) Label(R(0, VH - 116 - BottomInset, VW, 40), "The lamp needs repairs (" + Save.LampCond + "%)", sSmall, Pal.H("FFB060"));
             else if (Save.Oil == 0) Label(R(0, VH - 116 - BottomInset, VW, 40), "Out of lamp oil: buy some in the Lighthouse", sSmall, Pal.H("FFB060"));
             CoinsLine(VH - 70 - BottomInset);
+
+            GUI.enabled = true;
+            if (loginDay > 0)
+            {
+                Dim(0.6f);
+                int d = (loginDay - 1) % 7 + 1;
+                GUI.Box(R(40, VH * 0.3f, VW - 80, 420), GUIContent.none, sPanel);
+                Label(R(40, VH * 0.3f + 24, VW - 80, 60), "DAILY REWARD", sMid, Pal.H("FFE7A3"));
+                Label(R(40, VH * 0.3f + 90, VW - 80, 40), "Day " + d + " of 7" + (loginDay > 7 ? "   (streak " + loginDay + ")" : ""), sText);
+                for (int i = 0; i < 7; i++)
+                {
+                    GUI.color = i < d ? Pal.H("FFD36B") : new Color(1, 1, 1, 0.18f);
+                    GUI.DrawTexture(R(VW / 2 - 7 * 34 + i * 68 + 8, VH * 0.3f + 146, 52, 52), i == 6 ? tStar : tRound);
+                }
+                GUI.color = Color.white;
+                Label(R(40, VH * 0.3f + 216, VW - 80, 56), "+" + loginCoins + " coins   +" + loginOil + " oil", sMid, Pal.H("FFD36B"));
+                Label(R(40, VH * 0.3f + 270, VW - 80, 36), d == 7 ? "A full week! Big bonus today." : "Come back tomorrow for more. Day 7 is the big one.", sSmall, new Color(0.85f, 0.9f, 1f));
+                if (Btn(R(VW / 2 - 150, VH * 0.3f + 320, 300, 80), "THANKS")) loginDay = 0;
+            }
         }
 
         int nightsTab, shopTab, logPage, colTab, colPage;
@@ -355,23 +375,23 @@ namespace Lighthouse
                     if (u.equipment != (shopTab == 2)) continue;
                     int lvl = Save.Level(u.id);
                     bool t2 = u.InTier2(lvl);
-                    GUI.Box(R(24, y, VW - 48, 118), GUIContent.none, sPanel);
-                    Label(R(48, y + 6, VW - 300, 30), u.room.ToUpper() + (t2 ? "  ·  TIER II" : ""), new GUIStyle(desc) { fontSize = F(17) }, t2 ? Pal.H("C8A0FF") : Pal.H("FFD36B"));
-                    Label(R(48, y + 28, VW - 300, 40), u.name, name);
-                    Label(R(48, y + 66, VW - 310, 30), u.desc, new GUIStyle(desc) { fontSize = F(18), wordWrap = false }, new Color(0.8f, 0.86f, 0.95f));
+                    GUI.Box(R(24, y, VW - 48, 104), GUIContent.none, sPanel);
+                    Label(R(48, y + 4, VW - 300, 26), u.room.ToUpper() + (t2 ? "  ·  TIER II" : ""), new GUIStyle(desc) { fontSize = F(16) }, t2 ? Pal.H("C8A0FF") : Pal.H("FFD36B"));
+                    Label(R(48, y + 22, VW - 300, 36), u.name, new GUIStyle(name) { fontSize = F(26) });
+                    Label(R(48, y + 56, VW - 310, 28), u.desc, new GUIStyle(desc) { fontSize = F(18), wordWrap = false }, new Color(0.8f, 0.86f, 0.95f));
                     int shown = t2 ? lvl - u.max : lvl;
                     for (int p = 0; p < u.max; p++)
                     {
                         GUI.color = p < shown ? (t2 ? Pal.H("C8A0FF") : Pal.H("FFD36B")) : new Color(1, 1, 1, 0.2f);
-                        GUI.DrawTexture(R(48 + p * 38, y + 96, 30, 14), tRound);
+                        GUI.DrawTexture(R(48 + p * 38, y + 86, 30, 12), tRound);
                     }
                     GUI.color = Color.white;
-                    if (lvl >= u.TotalMax) Label(R(VW - 250, y + 20, 210, 70), "MAX", sMid, Pal.H("8CFF9E"));
+                    if (lvl >= u.TotalMax) Label(R(VW - 250, y + 16, 210, 70), "MAX", sMid, Pal.H("8CFF9E"));
                     else
                     {
                         int cost = u.Cost(lvl);
                         bool can = Save.Coins >= cost;
-                        if (GUI.Button(R(VW - 250, y + 18, 210, 80), (lvl == u.max ? "II  " : "") + cost + "c", can ? sBtnSmall : sBtnOffSmall) && can)
+                        if (GUI.Button(R(VW - 250, y + 14, 210, 76), (lvl == u.max ? "II  " : "") + cost + "c", can ? sBtnSmall : sBtnOffSmall) && can)
                         {
                             Save.Coins -= cost;
                             Save.SetLevel(u.id, lvl + 1);
@@ -380,7 +400,7 @@ namespace Lighthouse
                             Medal.CheckAll();
                         }
                     }
-                    y += 126;
+                    y += 112;
                 }
             }
             else DrawStyle(y);
@@ -879,6 +899,8 @@ namespace Lighthouse
                 Label(R(30, VH * 0.36f, VW - 60, 160), "Drag left/right to turn, up/down to look near or far.\nThe beam only lights the sea where you look.\nHold it on a boat until the ring fills.", new GUIStyle(sText) { fontSize = F(28) }, new Color(1, 1, 1, Mathf.Clamp01(8f - playT)));
         }
 
+        static readonly string[] VolNames = { "Volume", "Sea & weather", "Effects", "Radio" };
+
         void DrawSettings()
         {
             Dim(0.65f);
@@ -886,18 +908,25 @@ namespace Lighthouse
             Label(R(0, top, VW, 56), "SETTINGS", sMid, Pal.H("FFE7A3"));
             float y = top + 70;
             DrawNameField(y);
-            y += 86;
+            y += 84;
+            for (int i = 0; i < 4; i++)
+            {
+                float v = Save.Vol(i);
+                Label(R(36, y, 230, 56), VolNames[i], new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(24) });
+                if (Btn(R(260, y + 2, 70, 52), "-", sBtnSmall)) { Save.SetVol(i, Mathf.Round(v * 10f - 1f) / 10f); Sfx.I.ApplySettings(); }
+                var bar = R(342, y + 18, VW - 342 - 112, 20);
+                GUI.color = new Color(0, 0, 0, 0.5f); GUI.DrawTexture(bar, tRound);
+                GUI.color = Pal.H("FFD36B"); GUI.DrawTexture(new Rect(bar.x, bar.y, bar.width * v, bar.height), tRound);
+                GUI.color = Color.white;
+                if (Btn(R(VW - 100, y + 2, 70, 52), "+", sBtnSmall)) { Save.SetVol(i, Mathf.Round(v * 10f + 1f) / 10f); Sfx.I.ApplySettings(); }
+                y += 62;
+            }
+            y += 8;
             float bw = (VW - 70) / 2f;
-            if (Btn(R(30, y, bw, 80), "Sound: " + (Save.Sound ? "ON" : "OFF"), sBtnSmall)) { Save.Sound = !Save.Sound; Sfx.I.ApplySettings(); }
-            if (Btn(R(40 + bw, y, bw, 80), "Vibration: " + (Save.Vibrate ? "ON" : "OFF"), sBtnSmall)) Save.Vibrate = !Save.Vibrate;
-            y += 96;
+            if (Btn(R(30, y, bw, 78), "Vibration: " + (Save.Vibrate ? "ON" : "OFF"), sBtnSmall)) Save.Vibrate = !Save.Vibrate;
+            if (Btn(R(40 + bw, y, bw, 78), "TUTORIAL", sBtnSmall)) StartTutorial();
+            y += 94;
             DrawCloudPanel(y);
-            y += 316;
-            if (Btn(R(VW / 2 - 200, y, 400, 74), "REPLAY TUTORIAL", sBtnSmall)) StartTutorial();
-            y += 88;
-            Label(R(36, y, VW - 72, VH - y - 150 - BottomInset),
-                "Drag left/right to turn, up/down to look near or far: the beam only lights the band of sea you look at. Hold it on a boat until its ring fills; light locked boats again before the ring empties. Keep pirates dark (SHUTTER helps), banish ghosts, guide lifeboats to sailors. ZOOM brings far boats closer.",
-                new GUIStyle(sText) { fontSize = F(19), alignment = TextAnchor.UpperLeft }, new Color(0.85f, 0.9f, 1f));
             Label(R(0, VH - 150 - BottomInset, VW, 32), "Version " + Application.version, new GUIStyle(sSmall) { fontSize = F(18) }, new Color(1, 1, 1, 0.5f));
             if (Btn(R(VW / 2 - 160, VH - 112 - BottomInset, 320, 84), "BACK", sBtnSmall)) state = State.Title;
         }

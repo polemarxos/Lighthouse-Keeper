@@ -76,6 +76,9 @@ namespace Lighthouse
             cam.nearClipPlane = 0.3f;
             cam.farClipPlane = 400f;
 
+            glassBlur = cam.gameObject.AddComponent<GlassBlur>();
+            loginDay = Save.ClaimLogin(out loginCoins, out loginOil);
+
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Flat;
             RenderSettings.ambientLight = new Color(0.10f, 0.13f, 0.22f);
             // night haze: the sea fades into the sky, so there is no hard edge to the world
@@ -151,6 +154,8 @@ namespace Lighthouse
 
         float baseFov = 60f;
         bool zoomOn, shutterHeld;
+        GlassBlur glassBlur;
+        int loginDay, loginCoins, loginOil;
         float ZoomK => zoomOn && (state == State.Playing || state == State.Paused) ? 0.4f : 1f;
 
         void PlaceCamera(float dt)
@@ -806,6 +811,10 @@ namespace Lighthouse
             moon.color = Color.Lerp(reg.moon, new Color(1f, 0.72f, 0.55f), dawnK);
 
             PlaceCamera(dt);
+            // dirty glass blurs the view (smoothly, so wiping feels like it clears)
+            float blurWant = (state == State.Playing || state == State.Paused) ? Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.08f, 0.9f, grime)) * 0.9f : 0f;
+            glassBlur.amount = Mathf.MoveTowards(glassBlur.amount, blurWant, dt * 2f);
+            glassBlur.enabled = glassBlur.amount > 0.01f;
             RenderSettings.fogColor = cam.backgroundColor;
 
             if (hornRingT >= 0f)

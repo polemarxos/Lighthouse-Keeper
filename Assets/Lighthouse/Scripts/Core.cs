@@ -29,7 +29,7 @@ namespace Lighthouse
         }
     }
 
-    public enum Upgrade { Lamp = 0, Lens = 1, Gears = 2, Spring = 3, Foghorn = 4, Workshop = 5, Quarters = 6, Flares = 7, Radio = 8, FogLamp = 9, Lifeboat = 10, Guns = 11, Assistant = 12, Tower = 13 }
+    public enum Upgrade { Lamp = 0, Lens = 1, Gears = 2, Spring = 3, Foghorn = 4, Workshop = 5, Quarters = 6, Flares = 7, Radio = 8, FogLamp = 9, Lifeboat = 10, Guns = 11, Assistant = 12, Tower = 13, SaltGlass = 14, Wiper = 15 }
 
     public static class Save
     {
@@ -38,6 +38,30 @@ namespace Lighthouse
 
         public static bool Sound { get => B("snd", true); set => SB("snd", value); }
         public static bool Vibrate { get => B("vib", true); set => SB("vib", value); }
+
+        static readonly string[] VolKeys = { "vol_master", "vol_sea", "vol_fx", "vol_radio" };
+        /// <summary>Volumes 0..1: 0 master, 1 sea and weather, 2 effects, 3 radio.</summary>
+        public static float Vol(int i) => PlayerPrefs.GetFloat(VolKeys[i], 1f);
+        public static void SetVol(int i, float v) { PlayerPrefs.SetFloat(VolKeys[i], Mathf.Clamp01(v)); PlayerPrefs.Save(); }
+
+        /// <summary>Daily login reward: returns the streak day (1..) if a reward is due today, else 0.</summary>
+        public static int ClaimLogin(out int coins, out int oil)
+        {
+            coins = 0; oil = 0;
+            var today = System.DateTime.Now.Date;
+            string last = PlayerPrefs.GetString("login_last", "");
+            if (last == today.ToString("yyyyMMdd")) return 0;
+            int streak = last == today.AddDays(-1).ToString("yyyyMMdd") ? PlayerPrefs.GetInt("login_streak", 0) + 1 : 1;
+            PlayerPrefs.SetString("login_last", today.ToString("yyyyMMdd"));
+            PlayerPrefs.SetInt("login_streak", streak);
+            int d = (streak - 1) % 7 + 1;
+            coins = 25 + 10 * (d - 1) + (d == 7 ? 100 : 0);
+            oil = d == 7 ? 2 : 1;
+            Coins += coins;
+            Oil = Mathf.Min(OilMax, Oil + oil);
+            PlayerPrefs.Save();
+            return streak;
+        }
 
         public static int Coins { get => PlayerPrefs.GetInt("coins", 0); set { PlayerPrefs.SetInt("coins", Mathf.Max(0, value)); PlayerPrefs.Save(); } }
 
@@ -117,6 +141,7 @@ namespace Lighthouse
             new UpgradeInfo { id = Upgrade.Spring, room = "Clockwork Room", name = "Strong Spring", desc = "Clockwork runs down slower", max = 4, baseCost = 70 },
             new UpgradeInfo { id = Upgrade.Foghorn, room = "Fog Signal", name = "Foghorn", desc = "Button: the bay holds still for 3 s", max = 3, baseCost = 150 },
             new UpgradeInfo { id = Upgrade.Workshop, room = "Workshop", name = "Workshop", desc = "Slower wear, cheaper repairs", max = 4, baseCost = 90 },
+            new UpgradeInfo { id = Upgrade.SaltGlass, room = "Lamp Room", name = "Salt-proof Glass", desc = "Grime builds 25% slower per level", max = 3, baseCost = 90, tier2 = false },
             new UpgradeInfo { id = Upgrade.Quarters, room = "Keeper's Quarters", name = "Quarters", desc = "+10% coins at dawn per level", max = 4, baseCost = 120 },
             // equipment
             new UpgradeInfo { id = Upgrade.Flares, equipment = true, room = "Signal Locker", name = "Signal Flares", desc = "Button: light an area, lock its boats", max = 3, baseCost = 120 },
@@ -125,6 +150,7 @@ namespace Lighthouse
             new UpgradeInfo { id = Upgrade.Lifeboat, equipment = true, room = "Lifeboat Station", name = "Lifeboat Station", desc = "Saves one wrecked crew per night", max = 2, baseCost = 150 },
             new UpgradeInfo { id = Upgrade.Guns, equipment = true, room = "Harbour", name = "Harbour Guns", desc = "Drives off one pirate raid a night", max = 2, baseCost = 140 },
             new UpgradeInfo { id = Upgrade.Assistant, equipment = true, room = "Keeper's Quarters", name = "Assistant Keeper", desc = "Cranks and does chores for you", max = 3, baseCost = 160 },
+            new UpgradeInfo { id = Upgrade.Wiper, equipment = true, room = "Lamp Room", name = "Clockwork Wiper", desc = "Wipes the glass every 40/30/20 s", max = 3, baseCost = 130, tier2 = false },
             new UpgradeInfo { id = Upgrade.Tower, equipment = true, room = "Tower", name = "Taller Tower", desc = "+3 m per level: see farther", max = 3, baseCost = 250, tier2 = false },
         };
     }

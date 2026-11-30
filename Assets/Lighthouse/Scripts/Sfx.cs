@@ -46,7 +46,7 @@ namespace Lighthouse
             return s;
         }
 
-        public void ApplySettings() => AudioListener.volume = Save.Sound ? 1f : 0f;
+        public void ApplySettings() => AudioListener.volume = Save.Sound ? Save.Vol(0) : 0f;
 
         public void Play(string name, float vol = 1f, float pitch = 1f, float pan = 0f)
         {
@@ -55,7 +55,7 @@ namespace Lighthouse
             next = (next + 1) % pool.Length;
             s.Stop();
             s.clip = c;
-            s.volume = Mathf.Clamp01(vol);
+            s.volume = Mathf.Clamp01(vol * Save.Vol(name == "radio" ? 3 : 2));
             s.pitch = pitch;
             s.panStereo = Mathf.Clamp(pan, -1f, 1f);
             s.Play();
@@ -65,10 +65,11 @@ namespace Lighthouse
         {
             float dt = Time.unscaledDeltaTime;
             float wv = storm ? 0.75f : 0.5f;
-            waves.volume = Mathf.MoveTowards(waves.volume, wv, dt * 0.3f);
-            wind.volume = Mathf.MoveTowards(wind.volume, storm ? 0.45f : 0.08f, dt * 0.3f);
+            float sea = Save.Vol(1);
+            waves.volume = Mathf.MoveTowards(waves.volume, wv * sea, dt * 0.3f);
+            wind.volume = Mathf.MoveTowards(wind.volume, (storm ? 0.45f : 0.08f) * sea, dt * 0.3f);
             if (!wind.isPlaying) wind.Play();
-            float rv = storm ? 0.3f : 0f;
+            float rv = storm ? 0.3f * sea : 0f;
             rain.volume = Mathf.MoveTowards(rain.volume, rv, dt * 0.3f);
             if (rv > 0f && !rain.isPlaying) rain.Play();
             if (rain.volume <= 0f && rain.isPlaying) rain.Stop();

@@ -194,7 +194,7 @@ namespace Lighthouse
         /// <summary>Everything that makes up a keeper's progress, by PlayerPrefs key.</summary>
         static IEnumerable<string> SaveKeys()
         {
-            string[] fixedKeys = { "coins", "oil", "lampcond", "xp", "pname", "endless_best", "daily_last", "daily_streak", "ending", "tutorial", "sel_beam", "sel_tower" };
+            string[] fixedKeys = { "coins", "oil", "lampcond", "xp", "pname", "endless_best", "daily_last", "daily_streak", "ending", "tutorial", "sel_beam", "sel_tower", "login_last", "login_streak" };
             foreach (var k in fixedKeys) yield return k;
             for (int i = 0; i < Levels.Nights.Length; i++) { yield return "stars_" + i; yield return "gstars_" + i; }
             foreach (Upgrade u in Enum.GetValues(typeof(Upgrade))) yield return "up_" + (int)u;
@@ -210,7 +210,7 @@ namespace Lighthouse
             yield return "daily_" + Levels.DayKey;
         }
 
-        static readonly HashSet<string> StringKeys = new HashSet<string> { "pname", "sel_beam", "sel_tower" };
+        static readonly HashSet<string> StringKeys = new HashSet<string> { "pname", "sel_beam", "sel_tower", "login_last" };
 
         [Serializable] class CloudBlob { public string[] k; public string[] v; public long at; }
 
