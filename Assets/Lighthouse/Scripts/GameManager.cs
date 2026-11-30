@@ -392,6 +392,7 @@ namespace Lighthouse
         }
 
         bool HornOwned => Save.Level(Upgrade.Foghorn) > 0;
+        float HornRange => 80f + 15f * (Save.Level(Upgrade.Foghorn) - 1);
         float HornCooldown => Mathf.Max(5f, 18f - 3f * (Save.Level(Upgrade.Foghorn) - 1));
 
         void Crank()
@@ -413,8 +414,9 @@ namespace Lighthouse
             hornCD = HornCooldown;
             hornRingT = 0f;
             Sfx.I.Play("horn", 0.9f);
+            // every boat in the bay stops for 3 s; locked boats' rings stop emptying too
             foreach (var s in ships)
-                if (s.state == ShipState.Sailing && s.pos.magnitude < 11f * World.S) s.stun = 3f;
+                if (s.Active && s.kind != ShipKind.Ghost && s.pos.magnitude < HornRange) s.stun = 3f;
         }
 
         void Pause()
@@ -809,7 +811,7 @@ namespace Lighthouse
             if (hornRingT >= 0f)
             {
                 hornRingT += dt;
-                float r = hornRingT * 9f * World.S;
+                float r = hornRingT / 1.2f * HornRange;
                 hornRing.positionCount = 40;
                 for (int i = 0; i < 40; i++)
                 {

@@ -228,6 +228,8 @@ namespace Lighthouse
             }
             else
             {
+                // the foghorn: everyone holds still and locked rings stop emptying
+                if (stun > 0f) { stun -= dt; danger = 0f; return 0; }
                 // a locked boat needs the light now and then, or it loses its way again
                 if (state == ShipState.Locked)
                 {

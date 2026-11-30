@@ -115,7 +115,7 @@ namespace Lighthouse
             new UpgradeInfo { id = Upgrade.Lens, room = "Lamp Room", name = "Wider Lens", desc = "A wider beam", max = 4, baseCost = 80 },
             new UpgradeInfo { id = Upgrade.Gears, room = "Clockwork Room", name = "Smooth Gears", desc = "The beam turns faster", max = 4, baseCost = 50 },
             new UpgradeInfo { id = Upgrade.Spring, room = "Clockwork Room", name = "Strong Spring", desc = "Clockwork runs down slower", max = 4, baseCost = 70 },
-            new UpgradeInfo { id = Upgrade.Foghorn, room = "Fog Signal", name = "Foghorn", desc = "Button: nearby boats stop for 3 s", max = 3, baseCost = 150 },
+            new UpgradeInfo { id = Upgrade.Foghorn, room = "Fog Signal", name = "Foghorn", desc = "Button: the bay holds still for 3 s", max = 3, baseCost = 150 },
             new UpgradeInfo { id = Upgrade.Workshop, room = "Workshop", name = "Workshop", desc = "Slower wear, cheaper repairs", max = 4, baseCost = 90 },
             new UpgradeInfo { id = Upgrade.Quarters, room = "Keeper's Quarters", name = "Quarters", desc = "+10% coins at dawn per level", max = 4, baseCost = 120 },
             // equipment
