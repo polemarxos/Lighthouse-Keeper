@@ -308,21 +308,14 @@ namespace Lighthouse
             }
             Kit.Cone(gal, Kit.TRS(new Vector3(0, 0.6f, 0), Quaternion.identity, Vector3.one), 20, 1.32f, 1.32f, 0.06f, Pal.H("3A3D42"), 0.05f, 41, false);
             Gallery = MeshObj("Gallery", gal.Build("gallery"), Lit, transform);
+            Gallery.SetActive(false); // seen only from outside; in first person it blocked the view
 
-            // the lamp room around you in first person: brass window frames, rails and the great lens below
+            // the lamp room around you in first person: just the great lens below you
             Interior = new GameObject("Interior");
             Interior.transform.SetParent(transform, false);
             var fr = new MB();
             Color brass = Pal.H("B08A3E"), iron = Pal.H("2B2D31");
-            for (int i = 0; i < 12; i++)
-            {
-                float a = (i + 0.5f) * Mathf.PI * 2f / 12f;
-                Kit.Box(fr, Kit.TRS(new Vector3(Mathf.Cos(a) * 1.12f, 1.0f, Mathf.Sin(a) * 1.12f), Quaternion.Euler(0, -a * Mathf.Rad2Deg, 0), Vector3.one), new Vector3(0.05f, 2.1f, 0.06f), brass);
-            }
-            Kit.Cone(fr, Kit.TRS(new Vector3(0, 0.42f, 0), Quaternion.identity, Vector3.one), 24, 1.1f, 1.1f, 0.05f, brass, 0.03f, 50, false);
-            Kit.Cone(fr, Kit.TRS(new Vector3(0, 1.98f, 0), Quaternion.identity, Vector3.one), 24, 1.1f, 1.1f, 0.06f, brass, 0.03f, 51, false);
-            Kit.Cone(fr, Kit.TRS(new Vector3(0, -0.02f, 0), Quaternion.identity, Vector3.one), 24, 1.12f, 1.12f, 0.06f, iron, 0.03f, 52);
-            Kit.Cone(fr, Kit.TRS(new Vector3(0, 2.05f, 0), Quaternion.identity, Vector3.one), 24, 1.15f, 0.2f, 0.5f, iron, 0.03f, 53);
+            // no window frames or rails: nothing should block the view of the sea
             // the Fresnel lens: brass rings around glowing glass, on a pedestal
             Kit.Cone(fr, Kit.TRS(new Vector3(0, 0.02f, 0), Quaternion.identity, Vector3.one), 8, 0.18f, 0.14f, 0.12f, brass, 0.03f, 54);
             for (int r = 0; r < 5; r++)
