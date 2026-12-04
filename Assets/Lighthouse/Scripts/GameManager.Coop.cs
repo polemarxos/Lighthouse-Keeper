@@ -129,7 +129,7 @@ namespace Lighthouse
             if (coopRole == Role.Guest && partnerName == "")
             {
                 joinRetryT -= dt;
-                if (joinRetryT <= 0f) { joinRetryT = 1.2f; mq.Publish(TopicG, "join|" + Save.PlayerName); }
+                if (joinRetryT <= 0f) { joinRetryT = 1.2f; mq.Publish(TopicG, "join|" + Save.PlayerName + "|" + Ranks.Rank); }
             }
 
             if (!coopStarted || def == null || def.mode != Mode.Coop) return;
@@ -162,8 +162,8 @@ namespace Lighthouse
                 partnerSeen = Time.time;
                 if (p[0] == "join" && p.Length > 1)
                 {
-                    partnerName = p[1];
-                    mq.Publish(TopicH, "hello|" + Save.PlayerName);
+                    partnerName = p[1] + RankSuffix(p);
+                    mq.Publish(TopicH, "hello|" + Save.PlayerName + "|" + Ranks.Rank);
                     coopStatus = partnerName + " joined! Press START.";
                 }
                 else if (p[0] == "i" && p.Length >= 5) { pYaw = PF(p[1]); pPitch = PF(p[2]); pHalf = PF(p[3]); pPower = PF(p[4]); }
@@ -172,13 +172,19 @@ namespace Lighthouse
             else if (coopRole == Role.Guest && topic == TopicH)
             {
                 partnerSeen = Time.time;
-                if (p[0] == "hello" && p.Length > 1) { partnerName = p[1]; coopStatus = "Joined " + partnerName + "'s bay. Waiting for the host to start..."; }
+                if (p[0] == "hello" && p.Length > 1) { partnerName = p[1] + RankSuffix(p); coopStatus = "Joined " + partnerName + "'s bay. Waiting for the host to start..."; }
                 else if (p[0] == "start" && p.Length > 1) BeginCoop(int.Parse(p[1]));
                 else if (p[0] == "s" && IsGuest && state == State.Playing) ApplySnapshot(text);
                 else if (p[0] == "end" && IsGuest && p.Length >= 5) CoopGuestEnd(p[1] == "1", int.Parse(p[2]), int.Parse(p[3]), int.Parse(p[4]));
                 else if (p[0] == "bye") { coopStatus = partnerName + " closed the room."; partnerName = ""; if (state == State.Playing) CoopGuestEnd(false, saved, strikes, earned); }
             }
             return true;
+        }
+
+        static string RankSuffix(string[] p)
+        {
+            if (p.Length < 3 || !int.TryParse(p[2], out int r) || r < 1) return "";
+            return " (" + Ranks.Names[Mathf.Clamp(r, 1, Ranks.Names.Length) - 1] + ")";
         }
 
         readonly List<string> coopPops = new List<string>();

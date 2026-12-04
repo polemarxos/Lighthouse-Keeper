@@ -198,7 +198,7 @@ namespace Lighthouse
             foreach (var k in fixedKeys) yield return k;
             for (int i = 0; i < Levels.Nights.Length; i++) { yield return "stars_" + i; yield return "gstars_" + i; }
             foreach (Upgrade u in Enum.GetValues(typeof(Upgrade))) yield return "up_" + (int)u;
-            string[] stats = { "nights", "saved", "perfect", "rescued", "pirates", "ghosts", "whales", "liners", "flares", "bottles", "crates", "chores", "objectives", "hardwin", "bosses", "dailies", "coop" };
+            string[] stats = { "nights", "saved", "perfect", "rescued", "pirates", "ghosts", "whales", "liners", "flares", "bottles", "crates", "chores", "objectives", "hardwin", "bosses", "dailies", "coop", "played", "wrecks", "bestnight", "time" };
             foreach (var k in stats) yield return "st_" + k;
             for (int i = 0; i < ShipSpec.All.Length; i++) yield return "st_type_" + i;
             foreach (var m in Medal.All) yield return "medal_" + m.id;

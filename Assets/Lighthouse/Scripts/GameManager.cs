@@ -701,6 +701,7 @@ namespace Lighthouse
         int Score => saved * 100 + pirateSunk * 50 + ghostsBanished * 50 + rescued * 100;
 
         int bonusCoins;
+        float playAccum;
         bool eventRewardNow;
 
         void EndNight(bool won)
@@ -805,6 +806,7 @@ namespace Lighthouse
 
             bool playing = state == State.Playing;
             if (playing) UpdatePlaying(dt);
+            if (playing) { playAccum += dt; if (playAccum >= 10f) { playAccum -= 10f; Stats.Add("time", 10); } }
             UpdateBeam(dt, playing);
             world.Tick(dt, Time.time, playing);
             UpdateWreckage(dt);

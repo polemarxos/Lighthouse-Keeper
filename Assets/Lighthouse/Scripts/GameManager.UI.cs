@@ -234,7 +234,7 @@ namespace Lighthouse
             else GUI.Button(R(bx + hw2 + 16, by, hw2, bh), "NO EVENT NOW", sBtnOffSmall);
             by += gap;
             float hw = (bw - 16) / 2;
-            if (Btn(R(bx, by, hw, bh), "COLLECTION", sBtnSmall)) { colTab = 0; logPage = Mathf.Max(0, UnlockedPages - 1); state = State.Logbook; }
+            if (Btn(R(bx, by, hw, bh), "COLLECTION", sBtnSmall)) { colTab = 0; readKind = -1; colPage = Levels.RegionOf(Mathf.Max(0, UnlockedPages - 1)); state = State.Logbook; }
             if (Btn(R(bx + hw + 16, by, hw, bh), "KEEPERS", sBtnSmall)) { EnsureNet(); state = State.Ranks; }
             by += gap;
             if (Btn(R(bx, by, bw, bh), "SETTINGS", sBtnSmall)) state = State.Settings;
@@ -489,96 +489,197 @@ namespace Lighthouse
             get { int n = 0; for (int i = 0; i < Levels.Nights.Length; i++) if (Save.Unlocked(i)) n = i + 1; return Mathf.Max(1, n); }
         }
 
-        static readonly string[] ColTabs = { "LOGBOOK", "LETTERS", "SHIPS", "MEDALS" };
+        static readonly string[] ColTabs = { "LOGBOOK", "LETTERS", "SHIPS", "MEDALS", "STATS" };
 
         void PageButtons(float by, ref int page, int pages)
         {
             float bw = (VW - 100) / 2f;
-            if (GUI.Button(R(40, by, bw, 84), "<  PREV", page > 0 ? sBtnSmall : sBtnOffSmall) && page > 0) { page--; Sfx.I.Play("ui", 0.4f); }
-            if (GUI.Button(R(60 + bw, by, bw, 84), "NEXT  >", page < pages - 1 ? sBtnSmall : sBtnOffSmall) && page < pages - 1) { page++; Sfx.I.Play("ui", 0.4f); }
+            if (GUI.Button(R(40, by, bw, 76), "<  PREV", page > 0 ? sBtnSmall : sBtnOffSmall) && page > 0) { page--; Sfx.I.Play("ui", 0.4f); }
+            if (GUI.Button(R(60 + bw, by, bw, 76), "NEXT  >", page < pages - 1 ? sBtnSmall : sBtnOffSmall) && page < pages - 1) { page++; Sfx.I.Play("ui", 0.4f); }
         }
+
+        // the page reader that opens when you tap a log entry or a letter
+        int readKind = -1, readIdx;
 
         void DrawCollection()
         {
             Dim(0.65f);
+            GUI.enabled = readKind < 0; // the reader sits on top
             float top = 24 + TopInset;
             Label(R(0, top, VW, 56), "COLLECTION", sMid, Pal.H("FFE7A3"));
-            float tw = (VW - 60 - 30) / 4f;
-            for (int t = 0; t < 4; t++)
-                if (GUI.Button(R(30 + t * (tw + 10), top + 64, tw, 66), ColTabs[t], colTab == t ? sBtn : sBtnOffSmall)) { colTab = t; colPage = 0; Sfx.I.Play("ui", 0.4f); }
-            float y = top + 146;
-            var body = new GUIStyle(sLeft) { fontSize = F(26), fontStyle = FontStyle.Italic };
-            float panelH = VH - y - 230 - BottomInset;
+            float tw = (VW - 40 - 4 * 8) / 5f;
+            var tabOn = new GUIStyle(sBtn) { fontSize = F(19) };
+            var tabOff = new GUIStyle(sBtnOff) { fontSize = F(19) };
+            for (int t = 0; t < ColTabs.Length; t++)
+                if (GUI.Button(R(20 + t * (tw + 8), top + 64, tw, 60), ColTabs[t], colTab == t ? tabOn : tabOff)) { colTab = t; colPage = 0; readKind = -1; Sfx.I.Play("ui", 0.4f); }
+            float y = top + 140;
+            float listH = VH - y - 210 - BottomInset;
+            var title = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(23), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip };
+            var sub = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(18), wordWrap = false, clipping = TextClipping.Clip };
             switch (colTab)
             {
-                case 0:
+                case 0: // logbook: one coast per page, tap an entry to read it
                 {
-                    int pages = UnlockedPages;
-                    logPage = Mathf.Clamp(logPage, 0, pages - 1);
-                    var nd = Levels.Nights[logPage];
-                    GUI.Box(R(30, y, VW - 60, panelH), GUIContent.none, sPanel);
-                    Label(R(60, y + 18, VW - 120, 36), Levels.Regions[nd.region].name + "  ·  Night " + (logPage + 1), new GUIStyle(sSmall) { alignment = TextAnchor.UpperLeft }, Pal.H("FFD36B"));
-                    Label(R(60, y + 56, VW - 120, 56), nd.name, new GUIStyle(sMid) { alignment = TextAnchor.UpperLeft, fontSize = F(38) });
-                    Label(R(60, y + 124, VW - 120, panelH - 200), nd.log, body, new Color(0.92f, 0.94f, 1f));
-                    if (Save.Stars(logPage) >= 0) Stars(VW / 2, y + panelH - 70, 50, Save.Stars(logPage));
-                    PageButtons(VH - 210 - BottomInset, ref logPage, pages);
-                    if (Save.EndingSeen && Btn(R(VW - 260, y + 14, 210, 56), "ENDING", sBtnSmall)) state = State.Ending;
+                    colPage = Mathf.Clamp(colPage, 0, Levels.Regions.Length - 1);
+                    Label(R(0, y, VW, 34), Levels.Regions[colPage].name.ToUpper(), new GUIStyle(sSmall) { fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
+                    float rh = Mathf.Min(84f, (listH - 44) / 10f);
+                    for (int k = 0; k < Levels.PerRegion; k++)
+                    {
+                        int i = colPage * Levels.PerRegion + k;
+                        bool open = Save.Unlocked(i);
+                        float yy = y + 42 + k * rh;
+                        var r = R(24, yy, VW - 48, rh - 6);
+                        GUI.Box(r, GUIContent.none, sPanel);
+                        Label(R(44, yy + 2, 70, rh - 10), (i + 1).ToString(), new GUIStyle(title) { alignment = TextAnchor.MiddleCenter }, open ? Pal.H("FFD36B") : new Color(1, 1, 1, 0.3f));
+                        Label(R(120, yy + 4, VW - 330, (rh - 10) * 0.55f), open ? Levels.Nights[i].name : "Not reached yet", title, open ? Color.white : new Color(1, 1, 1, 0.35f));
+                        if (open) Label(R(120, yy + 4 + (rh - 10) * 0.5f, VW - 330, (rh - 10) * 0.5f), Levels.Nights[i].log, sub, new Color(0.75f, 0.82f, 0.95f));
+                        if (Save.Stars(i) >= 0) Stars(VW - 130, yy + (rh - 6) / 2 - 15, 30, Save.Stars(i));
+                        if (open && GUI.Button(r, GUIContent.none, GUIStyle.none)) { readKind = 0; readIdx = i; Sfx.I.Play("ui", 0.4f); }
+                    }
+                    PageButtons(VH - 200 - BottomInset, ref colPage, Levels.Regions.Length);
+                    if (Save.EndingSeen && Btn(R(VW - 200, top + 6, 170, 52), "ENDING", new GUIStyle(sBtnSmall) { fontSize = F(20) })) state = State.Ending;
                     break;
                 }
-                case 1:
+                case 1: // letters: 10 per page, tap to read
                 {
-                    int n = Letters.All.Length;
-                    colPage = Mathf.Clamp(colPage, 0, n - 1);
-                    GUI.Box(R(30, y, VW - 60, panelH), GUIContent.none, sPanel);
-                    Label(R(60, y + 18, VW - 120, 36), "Letter " + (colPage + 1) + " of " + n + "   ·   found " + Letters.Found, new GUIStyle(sSmall) { alignment = TextAnchor.UpperLeft }, Pal.H("FFD36B"));
-                    Label(R(60, y + 70, VW - 120, panelH - 100), Letters.Has(colPage) ? Letters.All[colPage] : "Not found yet.\n\nLight the bottles that float past during the night to find the letters.", body, Letters.Has(colPage) ? new Color(0.92f, 0.94f, 1f) : new Color(1, 1, 1, 0.45f));
-                    PageButtons(VH - 210 - BottomInset, ref colPage, n);
+                    int n = Letters.All.Length, pages = (n + 9) / 10;
+                    colPage = Mathf.Clamp(colPage, 0, pages - 1);
+                    Label(R(0, y, VW, 34), "Found " + Letters.Found + " of " + n + "  ·  light floating bottles to find more", new GUIStyle(sSmall) { fontSize = F(20) }, Pal.H("FFD36B"));
+                    float rh = Mathf.Min(84f, (listH - 44) / 10f);
+                    for (int k = 0; k < 10 && colPage * 10 + k < n; k++)
+                    {
+                        int i = colPage * 10 + k;
+                        bool has = Letters.Has(i);
+                        float yy = y + 42 + k * rh;
+                        var r = R(24, yy, VW - 48, rh - 6);
+                        GUI.Box(r, GUIContent.none, sPanel);
+                        Label(R(44, yy + 2, 70, rh - 10), (i + 1).ToString(), new GUIStyle(title) { alignment = TextAnchor.MiddleCenter }, has ? Pal.H("A8FFD0") : new Color(1, 1, 1, 0.3f));
+                        string txt = Letters.All[i];
+                        int dash = txt.LastIndexOf(" - ");
+                        string from = dash > 0 ? txt.Substring(dash + 3) : "";
+                        Label(R(120, yy + 4, VW - 170, (rh - 10) * 0.55f), has ? (from != "" ? "From: " + from : "A letter") : "Sealed bottle", title, has ? Color.white : new Color(1, 1, 1, 0.35f));
+                        Label(R(120, yy + 4 + (rh - 10) * 0.5f, VW - 170, (rh - 10) * 0.5f), has ? txt : "Not found yet", sub, has ? new Color(0.75f, 0.82f, 0.95f) : new Color(1, 1, 1, 0.3f));
+                        if (has && GUI.Button(r, GUIContent.none, GUIStyle.none)) { readKind = 1; readIdx = i; Sfx.I.Play("ui", 0.4f); }
+                    }
+                    PageButtons(VH - 200 - BottomInset, ref colPage, pages);
                     break;
                 }
-                case 2:
+                case 2: // ship's log
                 {
-                    GUI.Box(R(30, y, VW - 60, panelH), GUIContent.none, sPanel);
                     string[] desc = { "Quick to lock, quick to lose.", "Slow and heavy. Long to lock.", "Keep them in the dark.", "Lights the way to a sailor, then home.", "Loses its way fast in the dark.", "A town at sea. Losing one counts twice.", "Banish it with the beam." };
-                    float yy = y + 16;
+                    float rh = 74f, yy = y;
                     for (int k = 0; k < 7; k++)
                     {
                         var sp = ShipSpec.All[k];
                         int cnt = k == 2 ? Stats.Get("pirates") : k == 6 ? Stats.Get("ghosts") : Stats.Get("type_" + k);
                         string verb = k == 2 ? "sunk" : k == 6 ? "banished" : "home";
-                        Label(R(56, yy, VW - 300, 34), sp.name, new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(25), fontStyle = FontStyle.Bold });
-                        Label(R(VW - 280, yy, 220, 34), cnt + " " + verb, new GUIStyle(sText) { alignment = TextAnchor.MiddleRight, fontSize = F(22) }, Pal.H("FFD36B"));
-                        Label(R(56, yy + 32, VW - 112, 28), desc[k], new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(18) }, new Color(0.8f, 0.86f, 0.95f));
-                        yy += 66;
+                        GUI.Box(R(24, yy, VW - 48, rh - 6), GUIContent.none, sPanel);
+                        Label(R(44, yy + 4, VW - 300, 34), sp.name, title);
+                        Label(R(VW - 260, yy + 4, 216, 34), cnt + " " + verb, new GUIStyle(title) { alignment = TextAnchor.MiddleRight, fontSize = F(21) }, Pal.H("FFD36B"));
+                        Label(R(44, yy + 36, VW - 88, 28), desc[k], sub, new Color(0.75f, 0.82f, 0.95f));
+                        yy += rh;
                     }
-                    Label(R(56, yy + 6, VW - 112, 34), "Named ships brought home: " + ShipNames.Count + " / " + ShipNames.All.Length, new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(23), fontStyle = FontStyle.Bold }, Pal.H("FFE7A3"));
+                    GUI.Box(R(24, yy + 6, VW - 48, VH - yy - 140 - BottomInset), GUIContent.none, sPanel);
+                    Label(R(44, yy + 14, VW - 88, 34), "Named ships brought home: " + ShipNames.Count + " / " + ShipNames.All.Length, title, Pal.H("FFE7A3"));
                     var names = new System.Collections.Generic.List<string>();
-                    for (int i = 0; i < ShipNames.All.Length; i++) if (ShipNames.Saved(i)) names.Add(ShipNames.All[i]);
-                    Label(R(56, yy + 44, VW - 112, panelH - (yy + 44 - y) - 10), names.Count > 0 ? string.Join(" · ", names) : "Listen to the radio to learn their names.", new GUIStyle(sText) { alignment = TextAnchor.UpperLeft, fontSize = F(18) }, new Color(0.85f, 0.9f, 1f));
+                    for (int i = 0; i < ShipNames.All.Length; i++) names.Add(ShipNames.Saved(i) ? ShipNames.All[i] : "?");
+                    Label(R(44, yy + 52, VW - 88, VH - yy - 210 - BottomInset), string.Join("  ·  ", names), new GUIStyle(sText) { alignment = TextAnchor.UpperLeft, fontSize = F(17) }, new Color(0.85f, 0.9f, 1f));
                     break;
                 }
-                default:
+                case 3: // medals
                 {
                     const int per = 8;
                     int pages = (Medal.All.Length + per - 1) / per;
                     colPage = Mathf.Clamp(colPage, 0, pages - 1);
-                    Label(R(0, y, VW, 36), Medal.Count + " / " + Medal.All.Length + " medals", sSmall, Pal.H("FFD36B"));
-                    float yy = y + 44, rh = Mathf.Min(96, (panelH - 50) / per);
+                    Label(R(0, y, VW, 34), Medal.Count + " / " + Medal.All.Length + " medals", new GUIStyle(sSmall) { fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
+                    float yy = y + 42, rh = Mathf.Min(92, (listH - 44) / per);
                     for (int i = colPage * per; i < Mathf.Min(Medal.All.Length, (colPage + 1) * per); i++)
                     {
                         var m = Medal.All[i];
-                        GUI.Box(R(30, yy, VW - 60, rh - 8), GUIContent.none, sPanel);
+                        GUI.Box(R(24, yy, VW - 48, rh - 6), GUIContent.none, sPanel);
                         GUI.color = m.Earned ? Pal.H("FFD36B") : new Color(1, 1, 1, 0.15f);
-                        GUI.DrawTexture(R(46, yy + (rh - 8) / 2 - 22, 44, 44), tStar);
+                        GUI.DrawTexture(R(40, yy + (rh - 6) / 2 - 20, 40, 40), tStar);
                         GUI.color = Color.white;
-                        Label(R(104, yy + 4, VW - 160, 36), m.name, new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(24), fontStyle = FontStyle.Bold }, m.Earned ? Color.white : new Color(1, 1, 1, 0.5f));
-                        Label(R(104, yy + 38, VW - 160, 30), m.desc, new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(18) }, new Color(0.8f, 0.86f, 0.95f, m.Earned ? 1f : 0.55f));
+                        Label(R(96, yy + 4, VW - 150, (rh - 10) * 0.55f), m.name, title, m.Earned ? Color.white : new Color(1, 1, 1, 0.5f));
+                        Label(R(96, yy + 4 + (rh - 10) * 0.5f, VW - 150, (rh - 10) * 0.5f), m.desc, sub, new Color(0.75f, 0.82f, 0.95f, m.Earned ? 1f : 0.55f));
                         yy += rh;
                     }
-                    PageButtons(VH - 210 - BottomInset, ref colPage, pages);
+                    PageButtons(VH - 200 - BottomInset, ref colPage, pages);
                     break;
                 }
+                default: DrawJournalStats(y); break;
             }
             if (Btn(R(VW / 2 - 160, VH - 104 - BottomInset, 320, 84), "BACK", sBtnSmall)) state = State.Title;
+            GUI.enabled = true;
+            DrawReader();
+        }
+
+        void DrawReader()
+        {
+            if (readKind < 0) return;
+            Dim(0.7f);
+            int count = readKind == 0 ? UnlockedPages : Letters.All.Length;
+            string head, name, body;
+            if (readKind == 0)
+            {
+                var nd = Levels.Nights[readIdx];
+                head = Levels.Regions[nd.region].name + "  ·  Night " + (readIdx + 1);
+                name = nd.name; body = nd.log;
+            }
+            else { head = "Letter " + (readIdx + 1) + " of " + Letters.All.Length; name = "Message in a bottle"; body = Letters.All[readIdx]; }
+            var bodyStyle = new GUIStyle(sLeft) { fontSize = F(27), fontStyle = FontStyle.Italic };
+            float bh = bodyStyle.CalcHeight(new GUIContent(body), (VW - 120) * ui) / ui;
+            float ph = Mathf.Min(VH - 360, 170 + bh + 40);
+            float py = Mathf.Max(80 + TopInset, (VH - ph) / 2 - 60);
+            GUI.Box(R(30, py, VW - 60, ph), GUIContent.none, sPanel);
+            Label(R(60, py + 20, VW - 120, 34), head, new GUIStyle(sSmall) { alignment = TextAnchor.UpperLeft }, Pal.H("FFD36B"));
+            Label(R(60, py + 56, VW - 120, 56), name, new GUIStyle(sMid) { alignment = TextAnchor.UpperLeft, fontSize = F(36) });
+            Label(R(60, py + 124, VW - 120, bh + 20), body, bodyStyle, new Color(0.93f, 0.95f, 1f));
+            float by = py + ph + 20, bw = (VW - 100) / 2f;
+            // step to the previous/next readable page
+            int prev = readIdx - 1, next = readIdx + 1;
+            if (readKind == 1) { while (prev >= 0 && !Letters.Has(prev)) prev--; while (next < count && !Letters.Has(next)) next++; }
+            if (GUI.Button(R(40, by, bw, 76), "<  PREV", prev >= 0 ? sBtnSmall : sBtnOffSmall) && prev >= 0) { readIdx = prev; Sfx.I.Play("ui", 0.4f); }
+            if (GUI.Button(R(60 + bw, by, bw, 76), "NEXT  >", next < count ? sBtnSmall : sBtnOffSmall) && next < count) { readIdx = next; Sfx.I.Play("ui", 0.4f); }
+            if (Btn(R(VW / 2 - 140, by + 92, 280, 76), "CLOSE", sBtnSmall)) readKind = -1;
+        }
+
+        void DrawJournalStats(float y)
+        {
+            int secs = Stats.Get("time");
+            var rows = new (string, string)[]
+            {
+                ("Time keeping the light", (secs / 3600) + " h " + (secs / 60 % 60) + " min"),
+                ("Nights played", Stats.Get("played").ToString()),
+                ("Nights won", Stats.Get("nights") + "  (" + Stats.Get("perfect") + " without a wreck)"),
+                ("Boats brought home", Stats.Get("saved").ToString("N0")),
+                ("Most boats in one night", Stats.Get("bestnight").ToString()),
+                ("Wrecks", Stats.Get("wrecks").ToString()),
+                ("Sailors rescued", Stats.Get("rescued").ToString()),
+                ("Pirates sunk", Stats.Get("pirates").ToString()),
+                ("Ghosts banished", Stats.Get("ghosts").ToString()),
+                ("Whales seen", Stats.Get("whales").ToString()),
+                ("Flares fired", Stats.Get("flares").ToString()),
+                ("Bottles  /  crates", Stats.Get("bottles") + "  /  " + Stats.Get("crates")),
+                ("Lamp chores", Stats.Get("chores").ToString()),
+                ("Goals completed", Stats.Get("objectives").ToString()),
+                ("Boss nights won", Stats.Get("bosses") + " / 4"),
+                ("Endless best", Save.EndlessBest + " boats"),
+                ("Daily nights  (streak)", Stats.Get("dailies") + "  (" + Save.DailyStreak + " days)"),
+                ("Co-op nights", Stats.Get("coop").ToString()),
+                ("Stars  /  gold stars", Save.TotalStars + "  /  " + Save.GoldStarsTotal),
+                ("Rank", Ranks.Rank + "  " + Ranks.Title + "  (" + Ranks.XP.ToString("N0") + " XP)"),
+            };
+            float rh = Mathf.Min(48f, (VH - y - 130 - BottomInset) / rows.Length);
+            GUI.Box(R(24, y, VW - 48, rh * rows.Length + 16), GUIContent.none, sPanel);
+            var l = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(20), wordWrap = false };
+            var r = new GUIStyle(l) { alignment = TextAnchor.MiddleRight, fontStyle = FontStyle.Bold };
+            for (int i = 0; i < rows.Length; i++)
+            {
+                float yy = y + 8 + i * rh;
+                Label(R(44, yy, VW / 2, rh), rows[i].Item1, l, new Color(0.8f, 0.86f, 0.95f));
+                Label(R(VW / 2 - 40, yy, VW / 2 - 4, rh), rows[i].Item2, r, Color.white);
+            }
         }
 
         static readonly string[] PrepNames = { "Reinforce lamp", "Extra flare", "Spare wick", "Oil reserve" };

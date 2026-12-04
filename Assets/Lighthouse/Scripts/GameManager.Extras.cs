@@ -426,7 +426,7 @@ namespace Lighthouse
                     break;
                 case 2:
                     if (s.kind == ShipKind.Pirate) Stats.Add("pirates");
-                    else if (s.kind == ShipKind.Liner) linersLost++;
+                    else { Stats.Add("wrecks"); if (s.kind == ShipKind.Liner) linersLost++; }
                     break;
                 case 3:
                     if (s.kind == ShipKind.Pirate) raids++;
@@ -474,6 +474,8 @@ namespace Lighthouse
             if (def.mode == Mode.Campaign || def.mode == Mode.Boss)
                 foreach (var o in objectives) if (ObjDone(o, won)) objectivesDone++;
             Stats.Add("objectives", objectivesDone);
+            Stats.Add("played");
+            Stats.Max("bestnight", saved);
             if (won)
             {
                 Stats.Add("nights");

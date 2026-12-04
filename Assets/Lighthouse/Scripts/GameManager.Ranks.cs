@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Lighthouse
 {
-    [Serializable] public class LbEntry { public string n; public int d, ds, e, st, v; }
+    [Serializable] public class LbEntry { public string n; public int d, ds, e, st, v, r; }
 
     /// <summary>
     /// Online leaderboard on the Games Hub server (MQTT). Every keeper keeps one retained
@@ -81,7 +81,7 @@ namespace Lighthouse
         void PublishLb()
         {
             int day = Levels.DayKey;
-            var e = new LbEntry { n = Save.PlayerName, d = day, ds = Save.DailyBest(day), e = Save.EndlessBest, st = Save.TotalStars, v = 1 };
+            var e = new LbEntry { n = Save.PlayerName, d = day, ds = Save.DailyBest(day), e = Save.EndlessBest, st = Save.TotalStars, v = 1, r = Ranks.Rank };
             lbDirty = false;
             if (e.ds <= 0 && e.e <= 0 && e.st <= 0) return;
             mq.Publish(Base + "lb/" + PlayerId, JsonUtility.ToJson(e), true);
@@ -136,7 +136,10 @@ namespace Lighthouse
                 if (mine) { GUI.color = new Color(1f, 0.85f, 0.4f, 0.25f); GUI.DrawTexture(R(px + 10, y, pw - 20, rowH - 4), tWhite); GUI.color = Color.white; }
                 Color c = i == 0 ? Pal.H("FFD36B") : i == 1 ? Pal.H("D6DEE6") : i == 2 ? Pal.H("E0A070") : Color.white;
                 Label(R(px + 24, y, 70, rowH), (i + 1) + ".", nm, c);
-                Label(R(px + 90, y, pw - 290, rowH), list[i].Value.n + (mine ? " (you)" : ""), nm);
+                var le = list[i].Value;
+                string rt = le.r > 0 ? Ranks.Names[Mathf.Clamp(le.r, 1, Ranks.Names.Length) - 1] : "";
+                Label(R(px + 90, y + 2, pw - 290, rowH * 0.6f), le.n + (mine ? " (you)" : ""), nm);
+                if (rt != "") Label(R(px + 90, y + rowH * 0.52f, pw - 290, rowH * 0.42f), "Rank " + le.r + "  " + rt, new GUIStyle(nm) { fontSize = F(16), fontStyle = FontStyle.Normal }, new Color(0.8f, 0.86f, 0.95f));
                 Label(R(px + pw - 200, y, 176, rowH), LbScore(list[i].Value).ToString("N0"), sc, c);
             }
             if (list.Count == 0)
