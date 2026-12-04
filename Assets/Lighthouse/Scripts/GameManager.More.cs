@@ -198,12 +198,13 @@ namespace Lighthouse
             foreach (var k in fixedKeys) yield return k;
             for (int i = 0; i < Levels.Nights.Length; i++) { yield return "stars_" + i; yield return "gstars_" + i; }
             foreach (Upgrade u in Enum.GetValues(typeof(Upgrade))) yield return "up_" + (int)u;
-            string[] stats = { "nights", "saved", "perfect", "rescued", "pirates", "ghosts", "whales", "liners", "flares", "bottles", "crates", "chores", "objectives", "hardwin", "bosses", "dailies" };
+            string[] stats = { "nights", "saved", "perfect", "rescued", "pirates", "ghosts", "whales", "liners", "flares", "bottles", "crates", "chores", "objectives", "hardwin", "bosses", "dailies", "coop" };
             foreach (var k in stats) yield return "st_" + k;
             for (int i = 0; i < ShipSpec.All.Length; i++) yield return "st_type_" + i;
             foreach (var m in Medal.All) yield return "medal_" + m.id;
-            foreach (var s in Style.Beams) yield return "style_" + s.id;
-            foreach (var s in Style.Towers) yield return "style_" + s.id;
+            foreach (var s in Style.AllBeams) yield return "style_" + s.id;
+            foreach (var s in Style.AllTowers) yield return "style_" + s.id;
+            foreach (var e in SeasonEvent.All) { for (int i = 0; i < 3; i++) yield return "ev_" + e.id + "_" + i; yield return "ev_" + e.id + "_rw"; }
             for (int i = 0; i < Letters.All.Length; i++) yield return "letter_" + i;
             for (int i = 0; i < ShipNames.All.Length; i++) yield return "named_" + i;
             for (int i = 0; i < 4; i++) yield return "boss_" + i;
@@ -238,7 +239,7 @@ namespace Lighthouse
             EnsureNet();
             if (mq == null || !mq.Connected) { if (!quiet) cloudStatus = "Connecting... try again in a moment"; cloudPending = true; return; }
             mq.Publish(Base + "save/" + CloudCode, MakeBlob(), true);
-            PlayerPrefs.SetString("cloud_at", DateTime.Now.ToString("d MMM HH:mm")); PlayerPrefs.Save();
+            PlayerPrefs.SetString("cloud_at", DateTime.Now.ToString("d MMM HH:mm", System.Globalization.CultureInfo.InvariantCulture)); PlayerPrefs.Save();
             if (!quiet) cloudStatus = "Saved to the cloud";
             cloudPending = false;
         }

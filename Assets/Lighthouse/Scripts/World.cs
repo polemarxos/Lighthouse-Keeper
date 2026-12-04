@@ -28,7 +28,7 @@ namespace Lighthouse
     /// </summary>
     public class World : MonoBehaviour
     {
-        public static Material Lit, Glow, FogMat, GhostMat, LensMat, CloudMat;
+        public static Material Lit, Glow, FogMat, GhostMat, LensMat, CloudMat, ParticleMat;
         public GameObject Tower, LampTop, Gallery, Interior;
         public System.Action<Reef> Surfaced;
 
@@ -67,6 +67,8 @@ namespace Lighthouse
             FogMat = new Material(f != null ? f : Shader.Find("Sprites/Default"));
             FogMat.color = new Color(1f, 1f, 1f, 0.2f); // fog meshes are opaque grey, the tint sets how see-through
             GhostMat = new Material(FogMat) { color = new Color(0.6f, 1f, 0.75f, 0.55f) };
+            var ps = Shader.Find("Lighthouse/Particle");
+            ParticleMat = new Material(ps != null ? ps : g);
             LensMat = new Material(FogMat) { color = new Color(1f, 0.95f, 0.8f, 0.35f) };
             CloudMat = new Material(FogMat) { color = new Color(0.2f, 0.23f, 0.3f, 0.6f) };
         }
@@ -123,8 +125,9 @@ namespace Lighthouse
             noise.strength = 0.6f;
             noise.frequency = 0.25f;
             var r = go.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = Glow;
+            r.sharedMaterial = ParticleMat;
             r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.maxParticleSize = 0.012f; // flakes right in front of the camera stay small
         }
 
         /// <summary>Weather event: a fog bank rolls in from one side.</summary>
@@ -438,8 +441,9 @@ namespace Lighthouse
             sh.shapeType = ParticleSystemShapeType.Box;
             sh.scale = new Vector3(80f, 90f, 0.1f);
             var r = go.GetComponent<ParticleSystemRenderer>();
-            r.sharedMaterial = Glow;
+            r.sharedMaterial = ParticleMat;
             r.renderMode = ParticleSystemRenderMode.Stretch;
+            r.maxParticleSize = 0.02f;
             r.lengthScale = 4f;
             r.velocityScale = 0.03f;
         }
@@ -522,7 +526,124 @@ namespace Lighthouse
             if (region.snow) snow.Play(); else snow.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
 
             SetStorm(n.storm);
+            BuildTheme(n.theme, nightRoot, n.seed);
         }
+
+        // ---------------- seasonal themes ----------------
+
+        GameObject aurora; Mesh auroraMesh; Color[] auroraCol; Vector3[] auroraBase;
+        ParticleSystem skyLanterns;
+        string theme;
+
+        void BuildTheme(string th, Transform root, int seed)
+        {
+            theme = th;
+            if (aurora != null) aurora.SetActive(th == "winter");
+            if (skyLanterns != null) { if (th == "summer") skyLanterns.Play(); else skyLanterns.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear); }
+            if (th == "winter" && aurora == null)
+            {
+                // northern lights: tall curtains of green and violet light in the northern sky
+                var v = new List<Vector3>(); var t = new List<int>();
+                int n = 48;
+                for (int i = 0; i <= n; i++)
+                {
+                    float u = i / (float)n, yaw = Mathf.Lerp(-70f, 70f, u) * Mathf.Deg2Rad;
+                    float r = 230f + Mathf.Sin(u * 9f) * 25f;
+                    var b = new Vector3(Mathf.Sin(yaw) * r, 55f + Mathf.Sin(u * 5f) * 8f, Mathf.Cos(yaw) * r);
+                    v.Add(b); v.Add(b + Vector3.up * (45f + Mathf.Sin(u * 13f) * 15f));
+                    if (i < n) { int o = i * 2; t.Add(o); t.Add(o + 1); t.Add(o + 3); t.Add(o); t.Add(o + 3); t.Add(o + 2); }
+                }
+                auroraBase = v.ToArray();
+                auroraCol = new Color[v.Count];
+                auroraMesh = new Mesh { name = "aurora" };
+                auroraMesh.MarkDynamic();
+                auroraMesh.SetVertices(v); auroraMesh.colors = auroraCol; auroraMesh.SetTriangles(t, 0);
+                auroraMesh.bounds = new Bounds(Vector3.zero, Vector3.one * 600f);
+                aurora = MeshObj("Aurora", auroraMesh, Glow, transform);
+            }
+            if (th == "summer" && skyLanterns == null)
+            {
+                var go = new GameObject("SkyLanterns");
+                go.transform.SetParent(transform, false);
+                go.transform.position = new Vector3(0, 2f, 60f);
+                go.transform.rotation = Quaternion.Euler(-90, 0, 0);
+                skyLanterns = go.AddComponent<ParticleSystem>();
+                skyLanterns.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+                var main = skyLanterns.main;
+                main.loop = true; main.startLifetime = 40f; main.startSpeed = 1.2f; main.startSize = 1.1f;
+                main.startColor = new Color(1f, 0.6f, 0.25f, 0.9f); main.maxParticles = 400;
+                main.simulationSpace = ParticleSystemSimulationSpace.World;
+                var em = skyLanterns.emission; em.rateOverTime = 6f;
+                var sh = skyLanterns.shape; sh.shapeType = ParticleSystemShapeType.Box; sh.scale = new Vector3(140f, 80f, 1f);
+                var noise = skyLanterns.noise; noise.enabled = true; noise.strength = 0.3f; noise.frequency = 0.1f;
+                var r = go.GetComponent<ParticleSystemRenderer>(); r.sharedMaterial = ParticleMat; r.maxParticleSize = 0.03f;
+                skyLanterns.Play();
+            }
+            if (th == "halloween")
+            {
+                // glowing pumpkins bobbing on the bay
+                var rnd = new System.Random(seed);
+                var pm = new MB();
+                Kit.Ico(pm, Kit.TRS(Vector3.zero, Quaternion.identity, new Vector3(0.6f, 0.45f, 0.6f)), 1, Pal.H("FF8A2A"), 0.05f, 0.05f, 1);
+                Kit.Cone(pm, Matrix4x4.Translate(new Vector3(0, 0.4f, 0)), 5, 0.08f, 0.05f, 0.2f, Pal.H("3E6B2A"), 0.02f, 2);
+                var mesh = pm.Build("pumpkin");
+                for (int i = 0; i < 12; i++)
+                {
+                    var p = new Vector3((-7f + (float)rnd.NextDouble() * 14f) * S, 0.1f, (3f + (float)rnd.NextDouble() * 18f) * S);
+                    var go = MeshObj("Pumpkin", mesh, Lit, root);
+                    go.transform.position = p;
+                    go.transform.localScale = Vector3.one * 2.2f;
+                    mpb.Clear(); mpb.SetFloat("_Emission", 0.85f);
+                    go.GetComponent<Renderer>().SetPropertyBlock(mpb);
+                }
+            }
+        }
+
+        void TickTheme(float t)
+        {
+            if (aurora == null || !aurora.activeSelf) return;
+            for (int i = 0; i < auroraCol.Length; i++)
+            {
+                int col = i / 2; bool top = i % 2 == 1;
+                float w = 0.5f + 0.5f * Mathf.Sin(t * 0.4f + col * 0.35f) * Mathf.Sin(t * 0.23f + col * 0.11f);
+                Color c = Color.Lerp(new Color(0.2f, 1f, 0.6f), new Color(0.6f, 0.3f, 1f), top ? 0.8f : 0.1f);
+                c.a = (top ? 0.0f : 0.55f) * w;
+                auroraCol[i] = c;
+            }
+            auroraMesh.colors = auroraCol;
+        }
+
+        GameObject second;
+        /// <summary>The partner's lighthouse across the bay (co-op only).</summary>
+        public void SetSecondLighthouse(bool on)
+        {
+            if (on && second == null)
+            {
+                second = new GameObject("SecondLighthouse");
+                second.transform.SetParent(transform, false);
+                var p = GameManager.SecondLighthouse;
+                second.transform.position = new Vector3(p.x, 0f, p.y);
+                var mb = new MB();
+                Kit.Ico(mb, Kit.TRS(new Vector3(0, -0.5f, 0), Quaternion.identity, new Vector3(3.8f, 1.6f, 3.6f)), 1, Pal.H("4A4F57"), 0.22f, 0.18f, 7);
+                float y = 0.5f, top = 8.72f;
+                for (int i = 0; i < 6; i++)
+                {
+                    float h = (top - 0.5f) / 6f, r0 = Mathf.Lerp(1.0f, 0.68f, i / 6f), r1 = Mathf.Lerp(1.0f, 0.68f, (i + 1) / 6f);
+                    Kit.Cone(mb, Kit.TRS(new Vector3(0, y, 0), Quaternion.identity, Vector3.one), 10, r0, r1, h, i % 2 == 0 ? Pal.H("F2EFE8") : Pal.H("2F6DB0"), 0.04f, 80 + i, false);
+                    y += h;
+                }
+                Kit.Cone(mb, Kit.TRS(new Vector3(0, top + 1.3f, 0), Quaternion.identity, Vector3.one), 10, 0.85f, 0.08f, 0.7f, Pal.H("2B2D31"), 0.05f, 90);
+                MeshObj("Tower", mb.Build("tower2"), Lit, second.transform);
+                var lamp = new MB();
+                Kit.Cone(lamp, Kit.TRS(new Vector3(0, top + 0.1f, 0), Quaternion.identity, Vector3.one), 10, 0.6f, 0.6f, 1.1f, Pal.H("D8ECFF"), 0.02f, 91);
+                mpb.Clear(); mpb.SetFloat("_Emission", 1f);
+                MeshObj("Lamp", lamp.Build("lamp2"), Lit, second.transform).GetComponent<Renderer>().SetPropertyBlock(mpb);
+                reefsExtra = new Reef { p = p, r = 3.4f, island = true };
+            }
+            if (second != null) second.SetActive(on);
+            if (reefsExtra != null) { reefs.Remove(reefsExtra); if (on) reefs.Add(reefsExtra); }
+        }
+        Reef reefsExtra;
 
         public void SetStorm(bool on)
         {
@@ -585,6 +706,7 @@ namespace Lighthouse
                 surfs[i].localScale = new Vector3(k, 1f, k);
             }
             if (cloudRoot != null) cloudRoot.Rotate(0f, dt * 0.25f, 0f);
+            TickTheme(t);
 
             for (int i = 0; i < buoyLights.Count; i++)
                 buoyLights[i].enabled = Mathf.Repeat(t + i * 0.5f, 2f) < 0.6f;

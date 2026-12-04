@@ -202,7 +202,7 @@ namespace Lighthouse
         void UpdateFloaters(float dt)
         {
             floatT -= dt;
-            if (floatT <= 0f && def.mode != Mode.Boss) { floatT = 25f + Random.value * 20f; SpawnFloater(); }
+            if (floatT <= 0f && def.mode != Mode.Boss) { floatT = def.theme == "summer" ? 9f + Random.value * 6f : 25f + Random.value * 20f; SpawnFloater(); }
             for (int i = floaters.Count - 1; i >= 0; i--)
             {
                 var f = floaters[i];
@@ -330,7 +330,7 @@ namespace Lighthouse
         /// <summary>Applies challenge modifiers to a freshly loaded night (call from Load).</summary>
         void ApplyModifiers()
         {
-            if (def.mode == Mode.Daily || def.mode == Mode.Tutorial) return; // the Daily is the same for everyone
+            if (def.mode == Mode.Daily || def.mode == Mode.Tutorial || def.mode == Mode.Coop) return; // the Daily is the same for everyone
             if (Modifier.Is("rough")) def.drift *= 1.35f;
             if (Modifier.Is("fog")) def.fog += 3;
         }
@@ -353,7 +353,7 @@ namespace Lighthouse
 
         void BeginExtras()
         {
-            flaresLeft = Save.Level(Upgrade.Flares) + (prepFlare ? 1 : 0);
+            flaresLeft = IsGuest ? 0 : Save.Level(Upgrade.Flares) + (prepFlare ? 1 : 0);
             lifeboatsLeft = Save.Level(Upgrade.Lifeboat);
             gunsLeft = Save.Level(Upgrade.Guns);
             ghostsLeft = def.ghosts;
@@ -369,6 +369,7 @@ namespace Lighthouse
 
         void UpdateExtras(float dt)
         {
+            if (def.mode == Mode.Coop) { UpdateFlare(dt); return; } // co-op: no chores or flotsam, just the bay
             UpdateChores(dt);
             UpdateFloaters(dt);
             UpdateFlare(dt);
@@ -449,6 +450,11 @@ namespace Lighthouse
 
         void OnSpawned(Ship s)
         {
+            if (s.Friendly && def.theme == "winter")
+            {
+                Color[] festive = { Pal.H("FF4A4A"), Pal.H("4AFF7A"), Pal.H("FFD24A"), Pal.H("6AB0FF"), Pal.H("FF7AE0") };
+                s.SetLightTint(festive[Random.Range(0, festive.Length)], mpb);
+            }
             if (s.Friendly)
             {
                 s.nameIdx = Random.Range(0, ShipNames.All.Length);

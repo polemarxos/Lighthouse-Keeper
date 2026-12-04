@@ -41,6 +41,8 @@ namespace Lighthouse
 
         static Mesh glowMesh, sailorMesh;
         public int nameIdx = -1;
+        public int id;
+        static int nextId = 1;
         public bool boss;        // the Ghost Galleon
         float bossScale = 1f;
 
@@ -59,6 +61,7 @@ namespace Lighthouse
         public Ship(ShipKind k, Vector2 p, int harbourIndex, Transform parent, MaterialPropertyBlock mpb)
         {
             BuildMeshes();
+            id = nextId++;
             kind = k;
             spec = ShipSpec.Of(k);
             pos = p;
@@ -402,6 +405,16 @@ namespace Lighthouse
                 ring.SetPosition(i, new Vector3(Mathf.Cos(a) * rr, 0, Mathf.Sin(a) * rr));
             }
             ring.startColor = ring.endColor = c;
+        }
+
+        /// <summary>Co-op guest: no simulation, just let animations (sinking, arriving) run.</summary>
+        public void TickVisualOnly(float dt) => stateT += dt;
+
+        public void SetLightTint(Color c, MaterialPropertyBlock mpb)
+        {
+            if (lantern == null) return;
+            mpb.Clear(); mpb.SetFloat("_Emission", 1f); mpb.SetColor("_Color", c);
+            lantern.SetPropertyBlock(mpb);
         }
 
         public void Destroy()

@@ -122,10 +122,11 @@ namespace Lighthouse
         void Label(Rect r, string s, GUIStyle st, Color? col = null)
         {
             var c = st.normal.textColor;
-            string plain = System.Text.RegularExpressions.Regex.Replace(s, "<.*?>", "");
+            // shadow: same text (size and bold tags kept, colour tags removed) so it lines up exactly
+            string shadow = System.Text.RegularExpressions.Regex.Replace(s, "</?color[^>]*>", "");
             st.normal.textColor = new Color(0, 0, 0, 0.6f);
             float o = Mathf.Max(1f, 2f * ui);
-            GUI.Label(new Rect(r.x + o, r.y + o, r.width, r.height), plain, st);
+            GUI.Label(new Rect(r.x + o, r.y + o, r.width, r.height), shadow, st);
             st.normal.textColor = col ?? Color.white;
             GUI.Label(r, s, st);
             st.normal.textColor = c;
@@ -154,6 +155,8 @@ namespace Lighthouse
             : def.mode == Mode.Daily ? "Daily Night  ·  " + def.Region.name
             : def.mode == Mode.Boss ? "Boss Night  ·  " + def.name
             : def.mode == Mode.Tutorial ? def.name
+            : def.mode == Mode.Event ? def.name
+            : def.mode == Mode.Coop ? "Two Keepers  ·  " + def.Region.name
             : (def.stormMode ? "STORM  " : "") + "Night " + (night + 1) + "  " + def.name;
 
         void OnGUI()
@@ -169,10 +172,12 @@ namespace Lighthouse
                 case State.Logbook: DrawCollection(); break;
                 case State.Ranks: DrawRanks(); break;
                 case State.Intro: DrawIntro(); break;
-                case State.Playing: DrawGlass(); DrawHud(); DrawHudExtras(); DrawTutorial(); break;
+                case State.Playing: DrawGlass(); DrawHud(); DrawHudExtras(); DrawTutorial(); DrawTip(); break;
                 case State.Paused: DrawGlass(); DrawHud(); DrawHudExtras(); DrawPause(); break;
-                case State.Dawn: DrawEnd(true); break;
-                case State.Failed: DrawEnd(false); break;
+                case State.Dawn: DrawEnd(true); DrawMapOverlay(); break;
+                case State.Failed: DrawEnd(false); DrawMapOverlay(); break;
+                case State.Events: DrawEvents(); break;
+                case State.Coop: DrawCoop(); break;
                 case State.Ending: DrawEnding(); break;
             }
         }
@@ -221,6 +226,12 @@ namespace Lighthouse
             { Sfx.I.Play("ui", 0.5f); state = State.Bosses; }
             by += gap;
             if (Btn(R(bx, by, bw, bh), "LIGHTHOUSE", sBtnSmall)) { shopTab = 0; state = State.Shop; }
+            by += gap;
+            var ev = SeasonEvent.Current;
+            float hw2 = (bw - 16) / 2;
+            if (Btn(R(bx, by, hw2, bh), "CO-OP", sBtnSmall)) { coopStatus = ""; EnsureNet(); state = State.Coop; }
+            if (ev != null) { if (Btn(R(bx + hw2 + 16, by, hw2, bh), ev.name.ToUpper(), sBtnSel)) state = State.Events; }
+            else GUI.Button(R(bx + hw2 + 16, by, hw2, bh), "NO EVENT NOW", sBtnOffSmall);
             by += gap;
             float hw = (bw - 16) / 2;
             if (Btn(R(bx, by, hw, bh), "COLLECTION", sBtnSmall)) { colTab = 0; logPage = Mathf.Max(0, UnlockedPages - 1); state = State.Logbook; }
@@ -292,6 +303,39 @@ namespace Lighthouse
                 Label(R(x + 8, yy + 40, cw - 16, 44), open ? Levels.Nights[i].name : "Locked", new GUIStyle(sText) { fontSize = F(25), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip }, open ? Color.white : new Color(1, 1, 1, 0.35f));
                 if (open) Stars(x + cw / 2f, yy + 84, 34, Mathf.Max(0, stormView ? Save.GoldStars(i) : Save.Stars(i)), stormView);
             }
+            if (Btn(R(VW / 2 - 160, VH - 104 - BottomInset, 320, 84), "BACK", sBtnSmall)) state = State.Title;
+        }
+
+        void DrawEvents()
+        {
+            Dim(0.6f);
+            var ev = SeasonEvent.Current;
+            float top = 40 + TopInset;
+            if (ev == null) { Label(R(0, top + 200, VW, 60), "No event right now", sMid); if (Btn(R(VW / 2 - 160, VH - 104 - BottomInset, 320, 84), "BACK", sBtnSmall)) state = State.Title; return; }
+            Label(R(0, top, VW, 60), ev.name.ToUpper(), sMid, Pal.H("8CFFC8"));
+            int days = Mathf.Max(0, (ev.Ends - System.DateTime.Now.Date).Days);
+            Label(R(30, top + 58, VW - 60, 36), days == 0 ? "Last day today!" : days + " days left", sSmall, Pal.H("FFD36B"));
+            Label(R(30, top + 96, VW - 60, 80), ev.blurb, new GUIStyle(sSmall) { fontSize = F(21) }, new Color(0.85f, 0.9f, 1f));
+            float y = top + 190;
+            for (int i = 0; i < 3; i++)
+            {
+                bool open = i == 0 || ev.NightDone(i - 1);
+                var r = R(24, y, VW - 48, 150);
+                GUI.Box(r, GUIContent.none, sPanel);
+                if (open && GUI.Button(r, GUIContent.none, GUIStyle.none)) { Sfx.I.Play("ui", 0.5f); Load(ev.Night(i)); }
+                Label(R(48, y + 12, VW - 96, 44), (ev.NightDone(i) ? "DONE  ·  " : "") + "Night " + (i + 1) + ":  " + (open ? ev.nightNames[i] : "Locked"), new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(27), fontStyle = FontStyle.Bold }, open ? (ev.NightDone(i) ? Pal.H("8CFF9E") : Color.white) : new Color(1, 1, 1, 0.4f));
+                Label(R(48, y + 60, VW - 96, 80), open ? ev.logs[i] : "Finish the night before.", new GUIStyle(sText) { alignment = TextAnchor.UpperLeft, fontSize = F(20) }, new Color(0.8f, 0.86f, 0.95f, open ? 1f : 0.5f));
+                y += 164;
+            }
+            GUI.Box(R(24, y + 10, VW - 48, 170), GUIContent.none, sPanel);
+            Label(R(48, y + 22, VW - 96, 36), ev.Rewarded ? "REWARD CLAIMED" : "FINISH ALL 3 NIGHTS FOR:", new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
+            GUI.color = ev.beam.a; GUI.DrawTexture(R(48, y + 70, 44, 44), tRound);
+            GUI.color = ev.tower.a; GUI.DrawTexture(R(VW / 2, y + 70, 44, 44), tRound);
+            GUI.color = ev.tower.b; GUI.DrawTexture(R(VW / 2 + 48, y + 70, 44, 44), tRound);
+            GUI.color = Color.white;
+            Label(R(100, y + 70, VW / 2 - 110, 44), ev.beam.name + " beam", new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(20) });
+            Label(R(VW / 2 + 100, y + 70, VW / 2 - 130, 44), ev.tower.name + " tower", new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(20) });
+            Label(R(48, y + 124, VW - 96, 40), "+ " + SeasonEvent.Reward + " coins", new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(22) }, Pal.H("FFD36B"));
             if (Btn(R(VW / 2 - 160, VH - 104 - BottomInset, 320, 84), "BACK", sBtnSmall)) state = State.Title;
         }
 
@@ -410,26 +454,26 @@ namespace Lighthouse
         void DrawStyle(float y)
         {
             Label(R(30, y, VW - 60, 40), "BEAM COLOUR", new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
-            y = StyleGrid(Style.Beams, y + 44, Style.Beam, s => Style.SelectBeam(s));
+            y = StyleGrid(Style.AllBeams, y + 44, Style.Beam, s => Style.SelectBeam(s));
             Label(R(30, y + 10, VW - 60, 40), "TOWER PAINT", new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
-            StyleGrid(Style.Towers, y + 54, Style.Tower, s => { Style.SelectTower(s); RefreshLook(); });
+            StyleGrid(Style.AllTowers, y + 54, Style.Tower, s => { Style.SelectTower(s); RefreshLook(); });
         }
 
         float StyleGrid(StyleItem[] items, float y, StyleItem current, System.Action<StyleItem> select)
         {
-            float cw = (VW - 60 - 20) / 3f, chh = 104;
+            float cw = (VW - 60 - 30) / 4f, chh = 92;
             for (int i = 0; i < items.Length; i++)
             {
                 var it = items[i];
-                float x = 30 + (i % 3) * (cw + 10), yy = y + (i / 3) * (chh + 10);
+                float x = 30 + (i % 4) * (cw + 10), yy = y + (i / 4) * (chh + 8);
                 var r = R(x, yy, cw, chh);
                 GUI.Box(r, GUIContent.none, it == current ? sBtnSel : sPanel);
-                GUI.color = it.a; GUI.DrawTexture(R(x + 12, yy + 12, 34, 34), tRound);
-                GUI.color = it.b; GUI.DrawTexture(R(x + 50, yy + 12, 34, 34), tRound);
+                GUI.color = it.a; GUI.DrawTexture(R(x + 10, yy + 8, 30, 30), tRound);
+                GUI.color = it.b; GUI.DrawTexture(R(x + 44, yy + 8, 30, 30), tRound);
                 GUI.color = Color.white;
-                Label(R(x + 8, yy + 50, cw - 16, 28), it.name, new GUIStyle(sText) { fontSize = F(18), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip });
-                string sub = it.Owned ? (it == current ? "in use" : "tap to use") : !it.Unlocked ? it.needMedals + " medals, rank " + it.needRank : it.cost + "c";
-                Label(R(x + 8, yy + 76, cw - 16, 24), sub, new GUIStyle(sText) { fontSize = F(16) }, it.Owned ? new Color(0.8f, 1f, 0.85f) : it.Unlocked ? Pal.H("FFD36B") : new Color(1, 1, 1, 0.45f));
+                Label(R(x + 4, yy + 40, cw - 8, 26), it.name, new GUIStyle(sText) { fontSize = F(16), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip });
+                string sub = it.Owned ? (it == current ? "in use" : "tap to use") : it.eventOnly ? "event reward" : !it.Unlocked ? it.needMedals + " medals, rank " + it.needRank : it.cost + "c";
+                Label(R(x + 4, yy + 64, cw - 8, 22), sub, new GUIStyle(sText) { fontSize = F(14) }, it.Owned ? new Color(0.8f, 1f, 0.85f) : it.Unlocked ? Pal.H("FFD36B") : new Color(1, 1, 1, 0.45f));
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none))
                 {
                     if (it.Owned) { select(it); Sfx.I.Play("ui", 0.5f); }
@@ -437,7 +481,7 @@ namespace Lighthouse
                     else Sfx.I.Play("ui", 0.4f, 0.6f);
                 }
             }
-            return y + ((items.Length + 2) / 3) * (chh + 10);
+            return y + ((items.Length + 3) / 4) * (chh + 8);
         }
 
         int UnlockedPages
@@ -562,9 +606,9 @@ namespace Lighthouse
             Dim(0.5f);
             float y = 24 + TopInset;
             string head = def.mode == Mode.Campaign ? (def.stormMode ? "STORM MODE  ·  " : "") + "NIGHT " + (night + 1) + "  ·  " + def.Region.name.ToUpper()
-                : def.mode == Mode.Endless ? "ENDLESS NIGHT" : def.mode == Mode.Boss ? "BOSS NIGHT" : def.mode == Mode.Tutorial ? "TUTORIAL" : "DAILY NIGHT  ·  " + System.DateTime.Now.ToString("d MMM");
+                : def.mode == Mode.Endless ? "ENDLESS NIGHT" : def.mode == Mode.Boss ? "BOSS NIGHT" : def.mode == Mode.Tutorial ? "TUTORIAL" : def.mode == Mode.Event ? (SeasonEvent.Get(def.eventId)?.name.ToUpper() ?? "EVENT") + "  ·  NIGHT " + (def.eventNight + 1) : "DAILY NIGHT  ·  " + System.DateTime.Now.ToString("d MMM", System.Globalization.CultureInfo.InvariantCulture);
             Label(R(0, y, VW, 40), head, new GUIStyle(sText) { fontSize = F(24) }, def.stormMode || def.mode == Mode.Boss ? Pal.H("FF9A5A") : Pal.H("FFD36B"));
-            Label(R(20, y + 36, VW - 40, 76), def.mode == Mode.Campaign || def.mode == Mode.Boss || def.mode == Mode.Tutorial ? def.name : def.Region.name, new GUIStyle(sBig) { fontSize = F(56) }, Color.white);
+            Label(R(20, y + 36, VW - 40, 76), def.mode == Mode.Campaign || def.mode == Mode.Boss || def.mode == Mode.Tutorial || def.mode == Mode.Event ? def.name : def.Region.name, new GUIStyle(sBig) { fontSize = F(56) }, Color.white);
             GUI.Box(R(30, y + 116, VW - 60, 230), GUIContent.none, sPanel);
             Label(R(56, y + 128, VW - 112, 210), def.log, new GUIStyle(sLeft) { fontSize = F(22) }, new Color(0.9f, 0.93f, 1f));
             float ly = y + 354;
@@ -639,7 +683,7 @@ namespace Lighthouse
             {
                 var m = def.mode;
                 GoMenu();
-                state = m == Mode.Campaign ? State.Nights : m == Mode.Boss ? State.Bosses : State.Title;
+                state = m == Mode.Campaign ? State.Nights : m == Mode.Boss ? State.Bosses : m == Mode.Event ? State.Events : State.Title;
             }
         }
 
@@ -699,7 +743,7 @@ namespace Lighthouse
             }
             // radio
             if (radioT > 0f)
-                Label(R(20, VH - 350 - BottomInset, VW - 40, 50), radioText, new GUIStyle(sText) { fontSize = F(21), fontStyle = FontStyle.Bold }, new Color(0.75f, 1f, 0.8f, Mathf.Clamp01(radioT)));
+                Label(R(20, VH - 470 - BottomInset, VW - 40, 50), radioText, new GUIStyle(sText) { fontSize = F(21), fontStyle = FontStyle.Bold }, new Color(0.75f, 1f, 0.8f, Mathf.Clamp01(radioT)));
             // through the telescope: names, and early warning markers for pirates and ghosts
             if (zoomOn) DrawZoomTags();
             // telescope + shutter
@@ -764,6 +808,7 @@ namespace Lighthouse
             Dim(0.5f);
             float y = 40 + TopInset;
             string title = def.mode == Mode.Endless ? "THE LIGHT WENT OUT" : def.mode == Mode.Boss ? (won ? "VICTORY" : "DEFEATED") : won ? "DAWN" : "THE LIGHT FAILED";
+            if (tracks.Count > 0 && !showMap && Btn(R(VW - 160, 30 + TopInset, 130, 64), "MAP", sBtnSmall)) showMap = true;
             Label(R(0, y, VW, 100), title, won ? new GUIStyle(sHuge) { fontSize = F(96) } : sBig, won ? Pal.H("FFD9A0") : Pal.H("FF7A6A"));
             Label(R(0, y + 100, VW, 40), NightTitle, sText, new Color(0.9f, 0.92f, 1f));
             float ty = y + 150;
@@ -798,7 +843,18 @@ namespace Lighthouse
 
             float by = VH - 330 - BottomInset;
             bool last = night >= Levels.Nights.Length - 1;
-            if (def.mode == Mode.Campaign && !def.stormMode)
+            if (def.mode == Mode.Event)
+            {
+                var ev = SeasonEvent.Get(def.eventId);
+                if (eventRewardNow) Label(R(0, by - 60, VW, 50), "EVENT COMPLETE! New beam and tower paint unlocked", sText, Pal.H("8CFF9E"));
+                if (won && ev != null && def.eventNight < 2) { if (Btn(R(VW / 2 - 220, by, 440, 100), "NEXT EVENT NIGHT")) Load(ev.Night(def.eventNight + 1)); }
+                else if (Btn(R(VW / 2 - 220, by, 440, 100), won ? "EVENT NIGHTS" : "TRY AGAIN")) { if (won) { GoMenu(); state = State.Events; } else Restart(); }
+            }
+            else if (def.mode == Mode.Coop)
+            {
+                if (Btn(R(VW / 2 - 220, by, 440, 100), "CO-OP MENU")) { GoMenu(); state = State.Coop; }
+            }
+            else if (def.mode == Mode.Campaign && !def.stormMode)
             {
                 if (won && def.finale) { if (Btn(R(VW / 2 - 220, by, 440, 100), "THE MARY ROSE...")) { Save.EndingSeen = true; state = State.Ending; } }
                 else if (won && !last) { if (Btn(R(VW / 2 - 220, by, 440, 100), "NEXT NIGHT")) LoadNight(night + 1); }
@@ -828,7 +884,8 @@ namespace Lighthouse
             {
                 int remaining = order.Count - spawned;
                 foreach (var s in ships) if (s.Active && s.Friendly) remaining++;
-                line = "Safe " + saved + "   Coming " + remaining + (def.mode == Mode.Daily ? "   Score " + Score : "   Coins +" + earned);
+                line = def.mode == Mode.Coop ? "Safe " + saved + "   Coins +" + earned + "   with " + (partnerName != "" ? partnerName : "...")
+                    : "Safe " + saved + "   Coming " + remaining + (def.mode == Mode.Daily ? "   Score " + Score : "   Coins +" + earned);
             }
             Label(R(36, top + 54, VW - 190, 40), line, new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(23), wordWrap = false });
             if (noOil || lampCondAtStart < 40)
@@ -944,6 +1001,8 @@ namespace Lighthouse
         void Restart()
         {
             if (def.mode == Mode.Tutorial) StartTutorial();
+            else if (def.mode == Mode.Coop) { GoMenu(); state = State.Coop; }
+            else if (def.mode == Mode.Event) Load(SeasonEvent.Get(def.eventId).Night(def.eventNight));
             else if (def.mode == Mode.Campaign && def.stormMode) Load(Levels.StormVersion(night));
             else if (def.mode == Mode.Campaign) LoadNight(night);
             else if (def.mode == Mode.Boss) Load(Bosses.Make(def.boss));

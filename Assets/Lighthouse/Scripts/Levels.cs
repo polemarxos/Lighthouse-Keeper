@@ -34,7 +34,7 @@ namespace Lighthouse
         public bool snow, coral;
     }
 
-    public enum Mode { Campaign = 0, Endless = 1, Daily = 2, Boss = 3, Tutorial = 4 }
+    public enum Mode { Campaign = 0, Endless = 1, Daily = 2, Boss = 3, Tutorial = 4, Event = 5, Coop = 6 }
 
     /// <summary>One night: reef layout, the ships that come, and which mechanics are on.</summary>
     public class NightDef
@@ -51,6 +51,7 @@ namespace Lighthouse
         public int seed = 1;
         public Mode mode = Mode.Campaign;
         public int boss = -1;
+        public string eventId; public int eventNight; public string theme;
         public bool stormMode;   // New Game+: the same night, harder, for gold stars
 
         public NightDef Clone() => (NightDef)MemberwiseClone();

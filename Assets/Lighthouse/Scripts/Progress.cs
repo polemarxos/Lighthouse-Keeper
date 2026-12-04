@@ -65,6 +65,8 @@ namespace Lighthouse
             M("boss4", "Legend of the Sea", "Survive all four boss nights", () => Bosses.Beaten >= 4),
             M("storm10", "Storm Chaser", "Earn 10 gold stars in Storm Mode", () => Save.GoldStarsTotal >= 10),
             M("modifier", "Glutton for Punishment", "Win a night with 3 challenge modifiers", S("hardwin", 1)),
+            M("coop1", "Two Keepers", "Play a night with a friend", S("coop", 1)),
+            M("event1", "Festive Keeper", "Finish all three nights of a seasonal event", () => { foreach (var e in SeasonEvent.All) if (e.AllDone) return true; return false; }),
             M("rich", "Treasure Chest", "Have 5,000 coins at once", () => Save.Coins >= 5000),
             M("upgrade", "Master Craftsman", "Max out any upgrade's tier II", () => { foreach (var u in UpgradeInfo.All) if (u.tier2 && Save.Level(u.id) >= u.TotalMax) return true; return false; }),
             M("rank10", "Senior Keeper", "Reach rank 10", () => Ranks.Rank >= 10),
@@ -117,8 +119,9 @@ namespace Lighthouse
         public string id, name;
         public Color a, b;
         public int cost, needMedals, needRank;
-        public bool Owned => cost == 0 || PlayerPrefs.GetInt("style_" + id, 0) == 1;
-        public bool Unlocked => Medal.Count >= needMedals && Ranks.Rank >= needRank;
+        public bool eventOnly;
+        public bool Owned => (cost == 0 && !eventOnly) || PlayerPrefs.GetInt("style_" + id, 0) == 1;
+        public bool Unlocked => !eventOnly && Medal.Count >= needMedals && Ranks.Rank >= needRank;
         public void Buy() { PlayerPrefs.SetInt("style_" + id, 1); PlayerPrefs.Save(); }
     }
 
@@ -147,8 +150,12 @@ namespace Lighthouse
             I("tower_ghost", "Ghost Light", "CFE8DA", "5D7A70", 900, 20, 18),
             I("tower_gold", "Gilded", "F4E6C0", "C99A2E", 2000, 30, 25),
         };
-        public static StyleItem Beam { get { var id = PlayerPrefs.GetString("sel_beam", "beam_warm"); foreach (var s in Beams) if (s.id == id && s.Owned) return s; return Beams[0]; } }
-        public static StyleItem Tower { get { var id = PlayerPrefs.GetString("sel_tower", "tower_red"); foreach (var s in Towers) if (s.id == id && s.Owned) return s; return Towers[0]; } }
+        /// <summary>The normal styles plus every event reward.</summary>
+        public static StyleItem[] AllBeams { get { var l = new System.Collections.Generic.List<StyleItem>(Beams); foreach (var e in SeasonEvent.All) l.Add(e.beam); return l.ToArray(); } }
+        public static StyleItem[] AllTowers { get { var l = new System.Collections.Generic.List<StyleItem>(Towers); foreach (var e in SeasonEvent.All) l.Add(e.tower); return l.ToArray(); } }
+
+        public static StyleItem Beam { get { var id = PlayerPrefs.GetString("sel_beam", "beam_warm"); foreach (var s in AllBeams) if (s.id == id && s.Owned) return s; return Beams[0]; } }
+        public static StyleItem Tower { get { var id = PlayerPrefs.GetString("sel_tower", "tower_red"); foreach (var s in AllTowers) if (s.id == id && s.Owned) return s; return Towers[0]; } }
         public static void SelectBeam(StyleItem s) { PlayerPrefs.SetString("sel_beam", s.id); PlayerPrefs.Save(); }
         public static void SelectTower(StyleItem s) { PlayerPrefs.SetString("sel_tower", s.id); PlayerPrefs.Save(); }
     }
