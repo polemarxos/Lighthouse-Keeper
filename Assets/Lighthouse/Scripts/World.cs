@@ -615,7 +615,8 @@ namespace Lighthouse
 
         GameObject second;
         /// <summary>The partner's lighthouse across the bay (co-op only).</summary>
-        public void SetSecondLighthouse(bool on)
+        /// <param name="standingInIt">The co-op guest stands in this lamp room: hide its lamp and roof, or they fill the whole view.</param>
+        public void SetSecondLighthouse(bool on, bool standingInIt = false)
         {
             if (on && second == null)
             {
@@ -632,18 +633,25 @@ namespace Lighthouse
                     Kit.Cone(mb, Kit.TRS(new Vector3(0, y, 0), Quaternion.identity, Vector3.one), 10, r0, r1, h, i % 2 == 0 ? Pal.H("F2EFE8") : Pal.H("2F6DB0"), 0.04f, 80 + i, false);
                     y += h;
                 }
-                Kit.Cone(mb, Kit.TRS(new Vector3(0, top + 1.3f, 0), Quaternion.identity, Vector3.one), 10, 0.85f, 0.08f, 0.7f, Pal.H("2B2D31"), 0.05f, 90);
                 MeshObj("Tower", mb.Build("tower2"), Lit, second.transform);
+                secondTop = new GameObject("Top");
+                secondTop.transform.SetParent(second.transform, false);
+                var roof = new MB();
+                Kit.Cone(roof, Kit.TRS(new Vector3(0, top + 1.3f, 0), Quaternion.identity, Vector3.one), 10, 0.85f, 0.08f, 0.7f, Pal.H("2B2D31"), 0.05f, 90);
+                MeshObj("Roof", roof.Build("roof2"), Lit, secondTop.transform);
                 var lamp = new MB();
                 Kit.Cone(lamp, Kit.TRS(new Vector3(0, top + 0.1f, 0), Quaternion.identity, Vector3.one), 10, 0.6f, 0.6f, 1.1f, Pal.H("D8ECFF"), 0.02f, 91);
                 mpb.Clear(); mpb.SetFloat("_Emission", 1f);
-                MeshObj("Lamp", lamp.Build("lamp2"), Lit, second.transform).GetComponent<Renderer>().SetPropertyBlock(mpb);
+                MeshObj("Lamp", lamp.Build("lamp2"), Lit, secondTop.transform).GetComponent<Renderer>().SetPropertyBlock(mpb);
                 reefsExtra = new Reef { p = p, r = 3.4f, island = true };
             }
-            if (second != null) second.SetActive(on);
+            if (second != null) { second.SetActive(on); secondTop.SetActive(!standingInIt); }
+            // and the other way round: the guest looks across at the host's lighthouse, so show its lamp room
+            LampTop.SetActive(on && standingInIt);
             if (reefsExtra != null) { reefs.Remove(reefsExtra); if (on) reefs.Add(reefsExtra); }
         }
         Reef reefsExtra;
+        GameObject secondTop;
 
         public void SetStorm(bool on)
         {

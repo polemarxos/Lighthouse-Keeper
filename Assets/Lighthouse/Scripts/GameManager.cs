@@ -459,7 +459,7 @@ namespace Lighthouse
             ResetWeather();
             ResetExtras();
             ResetTracks();
-            world.SetSecondLighthouse(def.mode == Mode.Coop);
+            world.SetSecondLighthouse(def.mode == Mode.Coop, IsGuest);
             Sfx.I.storm = def.storm;
             state = State.Intro;
         }

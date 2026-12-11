@@ -108,7 +108,7 @@ namespace Lighthouse
         {
             coopStarted = true;
             Load(CoopNight(seed));
-            world.SetSecondLighthouse(true);
+            world.SetSecondLighthouse(true, IsGuest);
             partnerSeen = Time.time;
             BeginNight();
             if (IsGuest) { beamYaw = targetYaw = Mathf.Atan2(-SecondLighthouse.x, 60f - SecondLighthouse.y) * Mathf.Rad2Deg; }
