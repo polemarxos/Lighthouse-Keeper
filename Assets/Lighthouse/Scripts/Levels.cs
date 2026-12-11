@@ -15,13 +15,13 @@ namespace Lighthouse
 
         public static readonly ShipSpec[] All =
         {
-            new ShipSpec { name = "Fishing boat", speed = 1.55f, lockTime = 0.6f, radius = 0.35f, hold = 6f, reward = 10 },
-            new ShipSpec { name = "Freighter", speed = 0.9f, lockTime = 1.8f, radius = 0.55f, hold = 8f, reward = 25 },
-            new ShipSpec { name = "Pirate", speed = 1.3f, lockTime = 1.0f, radius = 0.4f, hold = 99f, reward = 15, friendly = false },
-            new ShipSpec { name = "Rescue boat", speed = 1.75f, lockTime = 0.5f, radius = 0.35f, hold = 7f, reward = 35 },
-            new ShipSpec { name = "Leaking boat", speed = 1.1f, lockTime = 0.8f, radius = 0.4f, hold = 2.2f, reward = 30 },
-            new ShipSpec { name = "Liner", speed = 0.75f, lockTime = 2.6f, radius = 0.85f, hold = 10f, reward = 60, strikes = 2 },
-            new ShipSpec { name = "Ghost ship", speed = 1.25f, lockTime = 2.0f, radius = 0.45f, hold = 99f, reward = 20, friendly = false },
+            new ShipSpec { name = "Fishing boat", speed = 1.55f, lockTime = 0.6f, radius = 0.35f, hold = 6f, reward = 7 },
+            new ShipSpec { name = "Freighter", speed = 0.9f, lockTime = 1.8f, radius = 0.55f, hold = 8f, reward = 18 },
+            new ShipSpec { name = "Pirate", speed = 1.3f, lockTime = 1.0f, radius = 0.4f, hold = 99f, reward = 10, friendly = false },
+            new ShipSpec { name = "Rescue boat", speed = 1.75f, lockTime = 0.5f, radius = 0.35f, hold = 7f, reward = 25 },
+            new ShipSpec { name = "Leaking boat", speed = 1.1f, lockTime = 0.8f, radius = 0.4f, hold = 2.2f, reward = 20 },
+            new ShipSpec { name = "Liner", speed = 0.75f, lockTime = 2.6f, radius = 0.85f, hold = 10f, reward = 40, strikes = 2 },
+            new ShipSpec { name = "Ghost ship", speed = 1.25f, lockTime = 2.0f, radius = 0.45f, hold = 99f, reward = 15, friendly = false },
         };
         public static ShipSpec Of(ShipKind k) => All[(int)k];
     }
@@ -34,7 +34,7 @@ namespace Lighthouse
         public bool snow, coral;
     }
 
-    public enum Mode { Campaign = 0, Endless = 1, Daily = 2, Boss = 3, Tutorial = 4, Event = 5, Coop = 6 }
+    public enum Mode { Campaign = 0, Endless = 1, Daily = 2, Boss = 3, Tutorial = 4, Event = 5, Coop = 6, Weekly = 7 }
 
     /// <summary>One night: reef layout, the ships that come, and which mechanics are on.</summary>
     public class NightDef
@@ -46,6 +46,7 @@ namespace Lighthouse
         public float interval = 6f;
         public float drift = 1f;
         public int fog, icebergs, whales;
+        public int krakens;               // how many times tentacles rise tonight
         public int weather;               // 0 calm, 1 some squalls/gusts/fog, 2 rough
         public bool storm, clockwork, lens, finale;
         public int seed = 1;
@@ -213,6 +214,15 @@ namespace Lighthouse
             C("The Mary Rose", "Tonight the ghost fleet sails, and the Mary Rose with them. Keep the light. Bring them all home.", "ring", 10,
                 d => { d.fishing = 8; d.freighters = 3; d.liners = 2; d.rescue = 2; d.ghosts = 8; d.storm = true; d.fog = 3; d.interval = 2.9f; d.drift = 1.5f; d.weather = 2; d.finale = true; });
 
+            // the kraken wakes in the later regions
+            int[] kr =
+            {
+                0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                0, 0, 0, 0, 0, 0, 1, 0, 1, 1,
+                0, 0, 1, 1, 0, 1, 1, 1, 2, 2,
+                1, 1, 1, 2, 1, 2, 2, 2, 2, 3,
+            };
+            for (int i = 0; i < n.Count && i < kr.Length; i++) n[i].krakens = kr[i];
             return n.ToArray();
         }
 
@@ -297,11 +307,34 @@ namespace Lighthouse
             d.fishing += 2;
             d.weather = 2;
             d.clockwork = true; d.lens = true;
+            d.krakens += Levels.RegionOf(night) >= 1 ? 1 : 0;
             return d;
         }
         public static bool StormUnlocked(int region) => Save.Stars(region * PerRegion + PerRegion - 1) >= 0;
 
         public static int DayKey => int.Parse(DateTime.Now.ToString("yyyyMMdd"));
+
+        /// <summary>Weeks counted from Monday 1 Jan 2024; changes every Monday at midnight.</summary>
+        public static int WeekKey => 2000 + (DateTime.Now.Date - new DateTime(2024, 1, 1)).Days / 7;
+        public static int DaysLeftInWeek => 7 - ((DateTime.Now.Date - new DateTime(2024, 1, 1)).Days % 7);
+
+        /// <summary>The Weekly Challenge: one hard night per week, the same for everyone.</summary>
+        public static NightDef Weekly()
+        {
+            int key = WeekKey;
+            var r = new System.Random(key * 31 + 7);
+            int region = r.Next(Regions.Length);
+            string[] styles = { "scatter", "channel", "gates", "ring", "coral" };
+            string style = region == 2 ? "coral" : styles[r.Next(4)];
+            var d = new NightDef { name = "Weekly Challenge", mode = Mode.Weekly, region = region, seed = key * 13 + 5,
+                log = "One hard night for every keeper this week. Beat it for a big purse and this week's prize. Your best score goes on the board.",
+                clockwork = true, lens = true, weather = 2, drift = 1.4f, interval = 3.0f,
+                fishing = 14, freighters = 5, pirates = 5, rescue = 2, leaky = 3, liners = 2,
+                ghosts = region == 3 ? 3 : 1, fog = 1 + r.Next(3), storm = true, krakens = 4,
+                icebergs = region == 0 ? 3 : 0, whales = region == 2 ? 3 : 0 };
+            d.reefs = Layout(style, style == "coral" ? 12 : 9, key, region == 2);
+            return d;
+        }
 
         public static NightDef Daily()
         {

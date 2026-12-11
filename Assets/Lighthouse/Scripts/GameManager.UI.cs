@@ -153,6 +153,7 @@ namespace Lighthouse
 
         string NightTitle => def.mode == Mode.Endless ? "Endless Night  ·  " + def.Region.name
             : def.mode == Mode.Daily ? "Daily Night  ·  " + def.Region.name
+            : def.mode == Mode.Weekly ? "Weekly Challenge  ·  " + def.Region.name
             : def.mode == Mode.Boss ? "Boss Night  ·  " + def.name
             : def.mode == Mode.Tutorial ? def.name
             : def.mode == Mode.Event ? def.name
@@ -217,9 +218,14 @@ namespace Lighthouse
             if (GUI.Button(R(bx, by, bw, bh), extras ? "ENDLESS NIGHT" : "ENDLESS  (finish region 1)", extras ? sBtnSmall : sBtnOffSmall) && extras)
             { Sfx.I.Play("ui", 0.5f); Load(Levels.Endless(Random.Range(1, 999999))); }
             by += gap;
-            string daily = Save.DailyBest(Levels.DayKey) > 0 ? "DAILY NIGHT  ·  best " + Save.DailyBest(Levels.DayKey).ToString("N0") : "DAILY NIGHT";
-            if (GUI.Button(R(bx, by, bw, bh), extras ? daily : "DAILY  (finish region 1)", extras ? sBtnSmall : sBtnOffSmall) && extras)
-            { Sfx.I.Play("ui", 0.5f); Load(Levels.Daily()); }
+            float dw = (bw - 16) / 2;
+            if (!extras) GUI.Button(R(bx, by, bw, bh), "DAILY & WEEKLY  (finish region 1)", sBtnOffSmall);
+            else
+            {
+                if (Btn(R(bx, by, dw, bh), "DAILY", sBtnSmall)) { Sfx.I.Play("ui", 0.5f); Load(Levels.Daily()); }
+                bool wkWon = Save.WeeklyWon(Levels.WeekKey);
+                if (Btn(R(bx + dw + 16, by, dw, bh), wkWon ? "WEEKLY · WON" : "WEEKLY", wkWon ? sBtnSmall : sBtnSel)) { Sfx.I.Play("ui", 0.5f); Load(Levels.Weekly()); }
+            }
             by += gap;
             bool bossOpen = Bosses.Unlocked(0);
             if (GUI.Button(R(bx, by, bw, bh), bossOpen ? "BOSS NIGHTS  " + Bosses.Beaten + "/4" : "BOSS NIGHTS  (finish region 1)", bossOpen ? sBtnSmall : sBtnOffSmall) && bossOpen)
@@ -360,9 +366,9 @@ namespace Lighthouse
             if (Btn(R(VW / 2 - 160, VH - 104 - BottomInset, 320, 84), "BACK", sBtnSmall)) state = State.Title;
         }
 
-        int RepairCost => Mathf.CeilToInt((100 - Save.LampCond) * 1.2f * Mathf.Pow(0.85f, Save.Level(Upgrade.Workshop)));
-        const int OilPrice = 20;
-        static readonly string[] ShopTabs = { "SUPPLIES", "ROOMS", "EQUIP", "STYLE" };
+        int RepairCost => Mathf.CeilToInt((100 - Save.LampCond) * 1.2f * Mathf.Pow(0.85f, Save.Level(Upgrade.Workshop)) * Harbour.PriceMul);
+        int OilPrice => Harbour.Has(2) ? 15 : 20;
+        static readonly string[] ShopTabs = { "SUPPLIES", "ROOMS", "EQUIP", "STYLE", "HARBOUR" };
 
         void DrawShop()
         {
@@ -370,9 +376,11 @@ namespace Lighthouse
             float top = 24 + TopInset;
             Label(R(0, top, VW, 56), "THE LIGHTHOUSE", sMid, Pal.H("FFE7A3"));
             CoinsLine(top + 52);
-            float tw = (VW - 60 - 30) / 4f;
-            for (int t = 0; t < 4; t++)
-                if (GUI.Button(R(30 + t * (tw + 10), top + 96, tw, 66), ShopTabs[t], shopTab == t ? sBtn : sBtnOffSmall)) { shopTab = t; Sfx.I.Play("ui", 0.4f); }
+            float tw = (VW - 60 - 32) / 5f;
+            var tabSt = new GUIStyle(sBtnOffSmall) { fontSize = F(19) };
+            var tabSel = new GUIStyle(sBtn) { fontSize = F(19) };
+            for (int t = 0; t < 5; t++)
+                if (GUI.Button(R(30 + t * (tw + 8), top + 96, tw, 66), ShopTabs[t], shopTab == t ? tabSel : tabSt)) { shopTab = t; Sfx.I.Play("ui", 0.4f); }
             float y = top + 178;
             var name = new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(28), fontStyle = FontStyle.Bold };
             var desc = new GUIStyle(sText) { alignment = TextAnchor.UpperLeft, fontSize = F(21) };
@@ -431,6 +439,11 @@ namespace Lighthouse
                     }
                     GUI.color = Color.white;
                     if (lvl >= u.TotalMax) Label(R(VW - 250, y + 16, 210, 70), "MAX", sMid, Pal.H("8CFF9E"));
+                    else if (lvl >= u.Cap)
+                    {
+                        GUI.Button(R(VW - 250, y + 14, 210, 76), "LOCKED", sBtnOffSmall);
+                        Label(R(VW - 250, y + 88, 210, 20), u.CapHint(lvl), new GUIStyle(desc) { fontSize = F(14), alignment = TextAnchor.MiddleCenter, wordWrap = false }, Pal.H("FFB060"));
+                    }
                     else
                     {
                         int cost = u.Cost(lvl);
@@ -447,8 +460,40 @@ namespace Lighthouse
                     y += 112;
                 }
             }
-            else DrawStyle(y);
+            else if (shopTab == 3) DrawStyle(y);
+            else DrawHarbour(y, name, desc);
             if (Btn(R(VW / 2 - 160, VH - 100 - BottomInset, 320, 80), "BACK", sBtnSmall)) state = State.Title;
+        }
+
+        void DrawHarbour(float y, GUIStyle name, GUIStyle desc)
+        {
+            Label(R(30, y, VW - 60, 34), "Rebuild the harbour towns piece by piece. Each gives a lasting bonus.", new GUIStyle(desc) { fontSize = F(19), alignment = TextAnchor.MiddleCenter }, new Color(0.8f, 0.86f, 0.95f));
+            y += 42;
+            int lvl = Harbour.Level;
+            for (int i = 0; i < Harbour.All.Length; i++)
+            {
+                var pj = Harbour.All[i];
+                bool done = i < lvl, next = i == lvl;
+                GUI.Box(R(24, y, VW - 48, 92), GUIContent.none, sPanel);
+                Label(R(48, y + 6, VW - 300, 40), (i + 1) + ". " + pj.name, new GUIStyle(name) { fontSize = F(25) }, done ? Pal.H("8CFF9E") : next ? Color.white : new Color(1, 1, 1, 0.45f));
+                Label(R(48, y + 48, VW - 300, 34), pj.desc, new GUIStyle(desc) { fontSize = F(18), wordWrap = false }, done || next ? new Color(0.8f, 0.86f, 0.95f) : new Color(1, 1, 1, 0.35f));
+                if (done) Label(R(VW - 250, y + 10, 210, 72), "BUILT", sMid, Pal.H("8CFF9E"));
+                else if (next)
+                {
+                    bool can = Save.Coins >= pj.cost;
+                    if (GUI.Button(R(VW - 250, y + 8, 210, 76), "BUILD " + pj.cost.ToString("N0") + "c", can ? sBtnSmall : sBtnOffSmall) && can)
+                    {
+                        Save.Coins -= pj.cost;
+                        Harbour.Level = lvl + 1;
+                        Sfx.I.Play("crank", 1f, 0.8f); Sfx.I.Play("bell", 0.5f, 1.1f);
+                        world.BuildHarbourWorks(Harbour.Level);
+                        Medal.CheckAll();
+                        CloudSave(true);
+                    }
+                }
+                else Label(R(VW - 250, y + 10, 210, 72), pj.cost.ToString("N0") + "c", new GUIStyle(sMid) { fontSize = F(26) }, new Color(1, 1, 1, 0.35f));
+                y += 98;
+            }
         }
 
         void DrawStyle(float y)
@@ -472,7 +517,7 @@ namespace Lighthouse
                 GUI.color = it.b; GUI.DrawTexture(R(x + 44, yy + 8, 30, 30), tRound);
                 GUI.color = Color.white;
                 Label(R(x + 4, yy + 40, cw - 8, 26), it.name, new GUIStyle(sText) { fontSize = F(16), fontStyle = FontStyle.Bold, wordWrap = false, clipping = TextClipping.Clip });
-                string sub = it.Owned ? (it == current ? "in use" : "tap to use") : it.eventOnly ? "event reward" : !it.Unlocked ? it.needMedals + " medals, rank " + it.needRank : it.cost + "c";
+                string sub = it.Owned ? (it == current ? "in use" : "tap to use") : it.eventOnly ? it.how : !it.Unlocked ? it.needMedals + " medals, rank " + it.needRank : it.cost + "c";
                 Label(R(x + 4, yy + 64, cw - 8, 22), sub, new GUIStyle(sText) { fontSize = F(14) }, it.Owned ? new Color(0.8f, 1f, 0.85f) : it.Unlocked ? Pal.H("FFD36B") : new Color(1, 1, 1, 0.45f));
                 if (GUI.Button(r, GUIContent.none, GUIStyle.none))
                 {
@@ -659,6 +704,9 @@ namespace Lighthouse
                 ("Pirates sunk", Stats.Get("pirates").ToString()),
                 ("Ghosts banished", Stats.Get("ghosts").ToString()),
                 ("Whales seen", Stats.Get("whales").ToString()),
+                ("Krakens driven off", Stats.Get("krakens").ToString()),
+                ("Weekly challenges won", Stats.Get("weeklywins").ToString()),
+                ("Harbour projects", Harbour.Level + " / " + Harbour.All.Length),
                 ("Flares fired", Stats.Get("flares").ToString()),
                 ("Bottles  /  crates", Stats.Get("bottles") + "  /  " + Stats.Get("crates")),
                 ("Lamp chores", Stats.Get("chores").ToString()),
@@ -689,7 +737,9 @@ namespace Lighthouse
         void SetPrep(int i, bool v) { if (i == 0) prepReinforce = v; else if (i == 1) prepFlare = v; else if (i == 2) prepWick = v; else prepOil = v; }
         int PrepTotal { get { int t = 0; var p = Prep; for (int i = 0; i < 4; i++) if (p[i]) t += PrepCost[i]; return t; } }
 
-        string Forecast
+        string Forecast => (def.krakens > 0 && def.mode != Mode.Coop ? "Kraken waters! " : "") + Weather;
+
+        string Weather
         {
             get
             {
@@ -724,12 +774,12 @@ namespace Lighthouse
             }
             Label(R(30, ly, VW - 60, 34), Forecast, new GUIStyle(sSmall) { fontSize = F(20) }, Pal.H("FFB060"));
             ly += 38;
-            if (objectives.Count > 0 && def.mode != Mode.Endless && def.mode != Mode.Daily)
+            if (objectives.Count > 0 && def.mode != Mode.Endless && !IsFair)
             {
                 Label(R(30, ly, VW - 60, 30), "Goals (+" + ObjectiveBonus + " coins each):  " + ObjText[objectives[0]] + (objectives.Count > 1 ? "  ·  " + ObjText[objectives[1]] : ""), new GUIStyle(sSmall) { fontSize = F(19) }, Pal.H("A8FFD0"));
                 ly += 40;
             }
-            if (def.mode != Mode.Daily && def.mode != Mode.Tutorial)
+            if (!IsFair && def.mode != Mode.Tutorial)
             {
                 // preparation
                 Label(R(30, ly, VW - 60, 30), "PREPARE  (paid when you light the lamp)", new GUIStyle(sSmall) { fontSize = F(18), fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
@@ -765,6 +815,14 @@ namespace Lighthouse
                 }
                 ly += 130;
             }
+            else if (def.mode == Mode.Weekly)
+            {
+                Label(R(0, ly, VW, 40), "This week's best: " + Save.WeeklyBest(Levels.WeekKey).ToString("N0") + "    " + Levels.DaysLeftInWeek + " days left", sSmall, Pal.H("FFE7A3"));
+                ly += 40;
+                var pz = Style.WeeklyPrize(Levels.WeekKey);
+                Label(R(0, ly, VW, 40), Save.WeeklyWon(Levels.WeekKey) ? "Prize won this week" : "Win it: +" + WeeklyPurse + " coins and \"" + pz.name + "\"", sSmall, Pal.H("E0A8FF"));
+                ly += 44;
+            }
             else if (def.mode == Mode.Daily)
             {
                 Label(R(0, ly, VW, 40), "Today's best: " + Save.DailyBest(Levels.DayKey).ToString("N0") + "    Streak: " + Save.DailyStreak + " days", sSmall, Pal.H("FFE7A3"));
@@ -773,11 +831,11 @@ namespace Lighthouse
             if (def.mode == Mode.Campaign && !def.stormMode && Save.Stars(night) >= 0) Stars(VW / 2, ly, 40, Save.Stars(night));
             if (def.mode == Mode.Campaign && def.stormMode && Save.GoldStars(night) >= 0) Stars(VW / 2, ly, 40, Save.GoldStars(night), true);
             if (def.mode == Mode.Endless) Label(R(0, ly, VW, 40), "Your best: " + Save.EndlessBest + " ships", sSmall, Pal.H("FFE7A3"));
-            if (def.mode != Mode.Daily && def.mode != Mode.Tutorial && Save.Oil == 0) Label(R(0, VH - 260 - BottomInset, VW, 34), "No oil left: the lamp will burn dim", sSmall, Pal.H("FF7A6A"));
+            if (!IsFair && def.mode != Mode.Tutorial && Save.Oil == 0) Label(R(0, VH - 260 - BottomInset, VW, 34), "No oil left: the lamp will burn dim", sSmall, Pal.H("FF7A6A"));
 
-            if (Btn(R(VW / 2 - 220, VH - 220 - BottomInset, 440, 100), "LIGHT THE LAMP" + (PrepTotal > 0 && def.mode != Mode.Daily ? "  -" + PrepTotal + "c" : "")))
+            if (Btn(R(VW / 2 - 220, VH - 220 - BottomInset, 440, 100), "LIGHT THE LAMP" + (PrepTotal > 0 && !IsFair ? "  -" + PrepTotal + "c" : "")))
             {
-                if (def.mode != Mode.Daily && def.mode != Mode.Tutorial) { if (Save.Coins >= PrepTotal) Save.Coins -= PrepTotal; else { prepReinforce = prepFlare = prepWick = prepOil = false; } }
+                if (!IsFair && def.mode != Mode.Tutorial) { if (Save.Coins >= PrepTotal) Save.Coins -= PrepTotal; else { prepReinforce = prepFlare = prepWick = prepOil = false; } }
                 BeginNight();
             }
             if (Btn(R(VW / 2 - 160, VH - 108 - BottomInset, 320, 84), "BACK", sBtnSmall))
@@ -914,7 +972,7 @@ namespace Lighthouse
             Label(R(0, y + 100, VW, 40), NightTitle, sText, new Color(0.9f, 0.92f, 1f));
             float ty = y + 150;
             if ((def.mode == Mode.Campaign || def.mode == Mode.Boss) && won) { Stars(VW / 2, ty, 76, lastStars, def.stormMode); ty += 90; }
-            if (def.mode == Mode.Endless || def.mode == Mode.Daily)
+            if (def.mode == Mode.Endless || IsFair)
             {
                 string big = def.mode == Mode.Endless ? lastScore + " ships" : lastScore.ToString("N0");
                 Label(R(0, ty, VW, 80), big, sBig, Pal.H("FFE7A3"));
@@ -926,6 +984,7 @@ namespace Lighthouse
             if (rescued > 0) facts += "   Rescued " + rescued;
             if (pirateSunk > 0) facts += "   Pirates sunk " + pirateSunk;
             if (ghostsBanished > 0) facts += "   Ghosts " + ghostsBanished;
+            if (krakensBeaten > 0) facts += "   Kraken " + krakensBeaten;
             facts += "   Wrecks " + Mathf.Min(strikes, 3);
             Label(R(20, ty, VW - 40, 40), facts, line);
             ty += 44;
@@ -940,6 +999,7 @@ namespace Lighthouse
             ty += 36;
             if (wearDone > 0) { Label(R(0, ty, VW, 30), "Lamp wear -" + wearDone + "%  (now " + Save.LampCond + "%)", new GUIStyle(sSmall) { fontSize = F(19) }, Pal.H("FFB060")); ty += 30; }
             foreach (var m in newMedals) { Label(R(0, ty, VW, 30), "MEDAL: " + m.name, new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Pal.H("FFD36B")); ty += 30; if (ty > VH - 430) break; }
+            if (weeklyPrizeNow != null) { Label(R(0, ty, VW, 30), "PRIZE: \"" + weeklyPrizeNow.name + "\" unlocked (Style)", new GUIStyle(sSmall) { fontSize = F(20), fontStyle = FontStyle.Bold }, Pal.H("E0A8FF")); ty += 30; }
             if (lastLetter != null) { Label(R(0, ty, VW, 30), "A letter was found (see Collection)", new GUIStyle(sSmall) { fontSize = F(19) }, Pal.H("A8FFD0")); ty += 30; }
 
             float by = VH - 330 - BottomInset;
@@ -968,9 +1028,9 @@ namespace Lighthouse
             }
             float hw = 212;
             if (Btn(R(VW / 2 - 220, by + 116, hw, 84), "LIGHTHOUSE", sBtnSmall)) { GoMenu(); shopTab = 0; state = State.Shop; }
-            if (def.mode == Mode.Endless || def.mode == Mode.Daily) { if (Btn(R(VW / 2 + 8, by + 116, hw, 84), "KEEPERS", sBtnSmall)) { GoMenu(); EnsureNet(); state = State.Ranks; } }
+            if (def.mode == Mode.Endless || IsFair) { if (Btn(R(VW / 2 + 8, by + 116, hw, 84), "KEEPERS", sBtnSmall)) { ranksTab = def.mode == Mode.Weekly ? 1 : def.mode == Mode.Daily ? 0 : 2; GoMenu(); EnsureNet(); state = State.Ranks; } }
             else if (Btn(R(VW / 2 + 8, by + 116, hw, 84), "MENU", sBtnSmall)) GoMenu();
-            if ((def.mode == Mode.Endless || def.mode == Mode.Daily) && Btn(R(VW / 2 - 160, by + 214, 320, 74), "MENU", sBtnSmall)) GoMenu();
+            if ((def.mode == Mode.Endless || IsFair) && Btn(R(VW / 2 - 160, by + 214, 320, 74), "MENU", sBtnSmall)) GoMenu();
         }
 
         void DrawHud()
@@ -986,7 +1046,7 @@ namespace Lighthouse
                 int remaining = order.Count - spawned;
                 foreach (var s in ships) if (s.Active && s.Friendly) remaining++;
                 line = def.mode == Mode.Coop ? "Safe " + saved + "   Coins +" + earned + "   with " + (partnerName != "" ? partnerName : "...")
-                    : "Safe " + saved + "   Coming " + remaining + (def.mode == Mode.Daily ? "   Score " + Score : "   Coins +" + earned);
+                    : "Safe " + saved + "   Coming " + remaining + (IsFair ? "   Score " + Score : "   Coins +" + earned);
             }
             Label(R(36, top + 54, VW - 190, 40), line, new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontSize = F(23), wordWrap = false });
             if (noOil || lampCondAtStart < 40)
@@ -1108,6 +1168,7 @@ namespace Lighthouse
             else if (def.mode == Mode.Campaign) LoadNight(night);
             else if (def.mode == Mode.Boss) Load(Bosses.Make(def.boss));
             else if (def.mode == Mode.Daily) Load(Levels.Daily());
+            else if (def.mode == Mode.Weekly) Load(Levels.Weekly());
             else Load(Levels.Endless(Random.Range(1, 999999)));
         }
 

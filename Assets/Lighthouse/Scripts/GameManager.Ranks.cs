@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace Lighthouse
 {
-    [Serializable] public class LbEntry { public string n; public int d, ds, e, st, v, r; }
+    [Serializable] public class LbEntry { public string n; public int d, ds, e, st, v, r, w, ws; }
 
     /// <summary>
     /// Online leaderboard on the Games Hub server (MQTT). Every keeper keeps one retained
@@ -21,7 +21,7 @@ namespace Lighthouse
         bool subscribed, lbDirty;
         readonly Dictionary<string, LbEntry> lb = new Dictionary<string, LbEntry>();
         int ranksTab;
-        static readonly string[] RankTabs = { "TODAY", "ENDLESS", "STARS" };
+        static readonly string[] RankTabs = { "TODAY", "WEEK", "ENDLESS", "STARS" };
         string nameEdit;
 
         static string PlayerId
@@ -81,9 +81,10 @@ namespace Lighthouse
         void PublishLb()
         {
             int day = Levels.DayKey;
-            var e = new LbEntry { n = Save.PlayerName, d = day, ds = Save.DailyBest(day), e = Save.EndlessBest, st = Save.TotalStars, v = 1, r = Ranks.Rank };
+            int wk = Levels.WeekKey;
+            var e = new LbEntry { n = Save.PlayerName, d = day, ds = Save.DailyBest(day), e = Save.EndlessBest, st = Save.TotalStars, v = 1, r = Ranks.Rank, w = wk, ws = Save.WeeklyBest(wk) };
             lbDirty = false;
-            if (e.ds <= 0 && e.e <= 0 && e.st <= 0) return;
+            if (e.ds <= 0 && e.e <= 0 && e.st <= 0 && e.ws <= 0) return;
             mq.Publish(Base + "lb/" + PlayerId, JsonUtility.ToJson(e), true);
             lb[PlayerId] = e;
         }
@@ -102,7 +103,8 @@ namespace Lighthouse
             switch (ranksTab)
             {
                 case 0: return e.d == Levels.DayKey ? e.ds : 0;
-                case 1: return e.e;
+                case 1: return e.w == Levels.WeekKey ? e.ws : 0;
+                case 2: return e.e;
                 default: return e.st;
             }
         }
@@ -115,8 +117,8 @@ namespace Lighthouse
             Label(R(0, top0, VW, 60), "KEEPERS", sMid, Pal.H("FFE7A3"));
             string status = mq == null ? "" : mq.state == Mqtt.St.Connecting ? "Connecting..." : mq.state == Mqtt.St.Failed ? "Can't reach the server" : lb.Count + " keepers";
             Label(R(0, top0 + 60, VW, 36), status, sSmall, Pal.H("FFD36B"));
-            float tw = (pw - 20) / 3f;
-            for (int t = 0; t < 3; t++)
+            float tw = (pw - 30) / 4f;
+            for (int t = 0; t < 4; t++)
                 if (Btn(R(px + t * (tw + 10), top0 + 105, tw, 70), RankTabs[t], ranksTab == t ? sBtn : sBtnOffSmall)) ranksTab = t;
 
             var list = new List<KeyValuePair<string, LbEntry>>();
@@ -146,7 +148,8 @@ namespace Lighthouse
                 Label(R(px + 20, top + 20, pw - 40, rows * rowH - 20), mq != null && mq.Connected ? "No scores yet.\nBe the first keeper on the board!" : "", new GUIStyle(sText) { fontSize = F(26) });
             int myRank = list.FindIndex(k => k.Key == me);
             string mine2 = ranksTab == 0 ? "Today's best: " + Save.DailyBest(Levels.DayKey).ToString("N0") + "   Streak: " + Save.DailyStreak
-                : ranksTab == 1 ? "Your endless best: " + Save.EndlessBest + " ships" : "Your stars: " + Save.TotalStars;
+                : ranksTab == 1 ? "This week's best: " + Save.WeeklyBest(Levels.WeekKey).ToString("N0") + "   " + Levels.DaysLeftInWeek + " days left"
+                : ranksTab == 2 ? "Your endless best: " + Save.EndlessBest + " ships" : "Your stars: " + Save.TotalStars;
             if (myRank >= rows) mine2 = "You: #" + (myRank + 1) + "   " + mine2;
             Label(R(0, top + rows * rowH + 34, VW, 44), mine2, sSmall, Pal.H("FFE7A3"));
             if (mq != null && mq.state == Mqtt.St.Failed && Btn(R(VW / 2 - 160, VH - 250 - BottomInset, 320, 90), "TRY AGAIN", sBtnSmall)) Connect();

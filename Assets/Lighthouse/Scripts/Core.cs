@@ -97,6 +97,10 @@ namespace Lighthouse
 
         // ---- endgame ----
         public static int EndlessBest { get => PlayerPrefs.GetInt("endless_best", 0); set { PlayerPrefs.SetInt("endless_best", value); PlayerPrefs.Save(); } }
+        public static int WeeklyBest(int week) => PlayerPrefs.GetInt("weekly_" + week, 0);
+        public static void SubmitWeekly(int week, int score) { if (score > WeeklyBest(week)) { PlayerPrefs.SetInt("weekly_" + week, score); PlayerPrefs.Save(); } }
+        public static bool WeeklyWon(int week) => PlayerPrefs.GetInt("weeklywon_" + week, 0) == 1;
+        public static void SetWeeklyWon(int week) { PlayerPrefs.SetInt("weeklywon_" + week, 1); PlayerPrefs.Save(); }
         public static int DailyBest(int day) => PlayerPrefs.GetInt("daily_" + day, 0);
         public static void SubmitDaily(int day, int score)
         {
@@ -129,7 +133,35 @@ namespace Lighthouse
         public bool tier2 = true, equipment;
         /// <summary>With tier II the upgrade continues past its first maximum up to twice as far, at triple cost.</summary>
         public int TotalMax => tier2 ? max * 2 : max;
-        public int Cost(int lvl) => lvl < max ? baseCost * (lvl + 1) : baseCost * (lvl + 1) * 3;
+        /// <summary>Costs rise steeply: about twice the old price and more for every level.</summary>
+        public int Cost(int lvl)
+        {
+            float c = baseCost * 2f * Mathf.Pow(lvl + 1, 1.3f) * (lvl < max ? 1f : 3f);
+            return Mathf.RoundToInt(c / 5f) * 5;
+        }
+        /// <summary>How many regions the keeper has reached (1-4); 5 once the whole campaign is done.</summary>
+        public static int Progress
+        {
+            get
+            {
+                if (Save.Stars(Levels.Nights.Length - 1) >= 0) return 5;
+                int n = 1;
+                for (int r = 1; r < Levels.Regions.Length; r++) if (Levels.RegionUnlocked(r)) n = r + 1;
+                return n;
+            }
+        }
+        /// <summary>The highest level you may buy now: tier I opens a part per region, tier II after the story.</summary>
+        public int Cap
+        {
+            get
+            {
+                int p = Progress;
+                if (p >= 5) return TotalMax;
+                return Mathf.Clamp(Mathf.CeilToInt(max * p / 4f), 1, max);
+            }
+        }
+        /// <summary>What unlocks the next level when it is capped.</summary>
+        public string CapHint(int lvl) => lvl >= max ? "finish the story" : "reach region " + Mathf.Min(4, Progress + 1);
         public bool InTier2(int lvl) => tier2 && lvl >= max;
 
         public static readonly UpgradeInfo[] All =

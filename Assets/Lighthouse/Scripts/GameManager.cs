@@ -44,6 +44,8 @@ namespace Lighthouse
         bool lastBest;
 
         Mode CurMode => def != null ? def.mode : Mode.Campaign;
+        /// <summary>Daily and Weekly: the same night for everyone, no upgrades-wear, modifiers or oil.</summary>
+        bool IsFair => CurMode == Mode.Daily || CurMode == Mode.Weekly;
         float LampCap => Mathf.Lerp(0.55f, 1f, lampCondAtStart / 100f) * (noOil ? 0.6f : 1f);
 
         class Popup { public string text; public Vector3 pos; public float t; public Color col; }
@@ -98,6 +100,7 @@ namespace Lighthouse
             gameObject.AddComponent<Sfx>();
             world = new GameObject("World").AddComponent<World>();
             world.Init();
+            world.BuildHarbourWorks(Harbour.Level);
             world.LampTop.SetActive(false); // first person: we stand in the lamp room
             RefreshLook();
             world.Surfaced = r => { if (state == State.Playing) { Pop("WHALE!", r.p, Pal.H("9FD8FF")); Sfx.I.Play("whale", 0.6f, 1f, Pan(r.p)); Stats.Add("whales"); Tip("whale", "WHALES: when one surfaces it wrecks any boat in its way. When it dives the water is clear."); } };
@@ -467,8 +470,8 @@ namespace Lighthouse
         /// <summary>LIGHT THE LAMP: burn a barrel of oil (not in the Daily) and go.</summary>
         void BeginNight()
         {
-            lampCondAtStart = CurMode == Mode.Daily || CurMode == Mode.Tutorial ? 100 : Save.LampCond;
-            if (CurMode != Mode.Daily && CurMode != Mode.Tutorial)
+            lampCondAtStart = IsFair || CurMode == Mode.Tutorial ? 100 : Save.LampCond;
+            if (!IsFair && CurMode != Mode.Tutorial)
             {
                 if (Save.Oil > 0) { Save.Oil -= 1; noOil = false; }
                 else noOil = true;
@@ -499,7 +502,7 @@ namespace Lighthouse
             if (rnd.NextDouble() < 0.7) p = new Vector2((-8f + (float)rnd.NextDouble() * 16f) * World.S, World.MaxZ + 16f + (float)rnd.NextDouble() * 8f);   // far out at sea
             else p = new Vector2(rnd.NextDouble() < 0.5 ? World.MinX - 14f : World.MaxX + 14f, (15f + (float)rnd.NextDouble() * 10f) * World.S);
             int h = p.x < -1.5f ? 0 : p.x > 1.5f ? 1 : rnd.Next(2);
-            var ship = new Ship(kind, p, h, shipRoot, mpb) { holdMul = 1f + 0.1f * Save.Level(Upgrade.Lamp) };
+            var ship = new Ship(kind, p, h, shipRoot, mpb) { holdMul = (1f + 0.1f * Save.Level(Upgrade.Lamp)) * Harbour.HoldMul };
             ships.Add(ship);
             OnSpawned(ship);
             TipForShip(kind);
@@ -560,7 +563,7 @@ namespace Lighthouse
 
             if (def.clockwork)
             {
-                float drain = (StormNow ? 0.055f : 0.03f) * Mathf.Pow(0.85f, Save.Level(Upgrade.Spring)) * (Modifier.Is("nocrank") && def.mode != Mode.Daily ? 2f : 1f);
+                float drain = (StormNow ? 0.055f : 0.03f) * Mathf.Pow(0.85f, Save.Level(Upgrade.Spring)) * (Modifier.Is("nocrank") && !IsFair ? 2f : 1f);
                 energy = Mathf.Max(0f, energy - drain * dt);
             }
 
@@ -589,13 +592,13 @@ namespace Lighthouse
                 g.chase = best;
             }
 
-            float lm = LockMul;
+            float lm = LockMul * Harbour.LockMul;
             for (int i = 0; i < ships.Count; i++)
             {
                 var s = ships[i];
                 s.lit = s.Active && (InBeam(s) || FlareLights(s.pos) || PartnerLights(s.pos, s.Rad));
                 // pirates: a brighter lamp makes them SLOWER to spot the harbour, and the lens doesn't help them
-                float slm = s.kind == ShipKind.Pirate ? Mathf.Lerp(0.5f, 1f, beamPower) / (1f + 0.2f * Save.Level(Upgrade.Lamp)) : lm;
+                float slm = s.kind == ShipKind.Pirate ? Mathf.Lerp(0.5f, 1f, beamPower) / (1f + 0.2f * Save.Level(Upgrade.Lamp)) * Harbour.PirateMul : lm;
                 if (Save.Level(Upgrade.FogLamp) == 0 && world.fogs.Count > 0 && world.InFog(s.World3)) slm *= 0.5f;
                 int ev = s.Step(dt, world, slm, def.drift, Gust);
                 // distress horn when an unlit boat is about to hit the rocks
@@ -610,6 +613,8 @@ namespace Lighthouse
                 if (ev != 0 && !PreEvent(s, ev)) { HandleEvent(s, ev); PostEvent(s, ev); }
                 if (ev != 0) TrackOutcome(s, ev);
             }
+
+            UpdateKrakens(dt);
 
             if (strikes >= MaxStrikes) { EndNight(false); return; }
 
@@ -659,7 +664,8 @@ namespace Lighthouse
                     {
                         saved++;
                         int rw = s.spec.reward;
-                        if (s.kind == ShipKind.Rescue && !s.picked) rw = 10;
+                        if (s.kind == ShipKind.Rescue && !s.picked) rw = 7;
+                        if (s.kind == ShipKind.Fishing) rw += Harbour.FishBonus;
                         if (s.kind == ShipKind.Rescue && s.picked) rescued++;
                         earned += rw;
                         Pop("SAFE +" + rw, s.pos, Pal.H("FFD36B"));
@@ -696,21 +702,23 @@ namespace Lighthouse
             }
         }
 
-        int MaxStrikes => def.mode == Mode.Tutorial ? 99 : Modifier.Is("onewreck") && def.mode != Mode.Daily ? 1 : 3;
+        int MaxStrikes => def.mode == Mode.Tutorial ? 99 : Modifier.Is("onewreck") && !IsFair ? 1 : 3;
 
         int Score => saved * 100 + pirateSunk * 50 + ghostsBanished * 50 + rescued * 100;
 
         int bonusCoins;
         float playAccum;
         bool eventRewardNow;
+        StyleItem weeklyPrizeNow;
+        const int WeeklyPurse = 600;
 
         void EndNight(bool won)
         {
-            float quarters = 1f + 0.1f * Save.Level(Upgrade.Quarters);
-            float mult = def.mode == Mode.Daily ? 1f : Modifier.Multiplier;
+            float quarters = (1f + 0.1f * Save.Level(Upgrade.Quarters)) * Harbour.CoinMul;
+            float mult = IsFair ? 1f : Modifier.Multiplier;
             lastBest = false;
             wearDone = 0;
-            if (CurMode != Mode.Daily && !prepReinforce)
+            if (!IsFair && !prepReinforce)
             {
                 wearDone = Mathf.RoundToInt((6f + (def.storm ? 5f : 0f) + 2f * strikes) * Mathf.Pow(0.85f, Save.Level(Upgrade.Workshop)));
                 Save.LampCond -= wearDone;
@@ -755,6 +763,8 @@ namespace Lighthouse
                 case Mode.Boss:
                     lastStars = stars;
                     lastReward = won ? Mathf.RoundToInt((earned + Bosses.Reward(def.boss)) * quarters * mult) : earned / 2;
+                    weeklyPrizeNow = null;
+                    if (won && def.boss == 0 && !Style.KrakenBeam.Owned) { Style.KrakenBeam.Buy(); Style.KrakenTower.Buy(); weeklyPrizeNow = Style.KrakenBeam; }
                     break;
                 case Mode.Endless:
                     lastScore = saved;
@@ -763,6 +773,31 @@ namespace Lighthouse
                     PublishLbSoon();
                     won = false;
                     break;
+                case Mode.Weekly:
+                {
+                    int wk = Levels.WeekKey;
+                    lastScore = Score + krakensBeaten * 150 + (won ? (3 - strikes) * 400 : 0);
+                    lastReward = Mathf.RoundToInt(earned * quarters);
+                    lastBest = lastScore > Save.WeeklyBest(wk);
+                    Save.SubmitWeekly(wk, lastScore);
+                    Stats.Add("weeklies");
+                    lastStars = stars;
+                    weeklyPrizeNow = null;
+                    if (won)
+                    {
+                        Stats.Add("weeklywins");
+                        if (!Save.WeeklyWon(wk))
+                        {
+                            Save.SetWeeklyWon(wk);
+                            lastReward += WeeklyPurse;
+                            var prize = Style.WeeklyPrize(wk);
+                            if (!prize.Owned) { prize.Buy(); weeklyPrizeNow = prize; }
+                            else lastReward += 300;
+                        }
+                    }
+                    PublishLbSoon();
+                    break;
+                }
                 case Mode.Daily:
                     lastScore = Score + (won ? (3 - strikes) * 250 : 0);
                     lastReward = Mathf.RoundToInt(earned * 0.5f);
@@ -773,6 +808,7 @@ namespace Lighthouse
                     PublishLbSoon();
                     break;
             }
+            ClearKrakens();
             bonusCoins = FinishExtras(won, mult);
             Save.Coins += lastReward + bonusCoins;
             CloudSave(true);
@@ -824,6 +860,7 @@ namespace Lighthouse
                 if (s.state == ShipState.Gone) { s.Destroy(); ships.RemoveAt(i); }
             }
             foreach (var s in remote.Values) s.Visual(world, Time.time, foggy && world.InFog(s.World3));
+            KrakenVisuals(Time.time);
 
             for (int i = popups.Count - 1; i >= 0; i--)
             {

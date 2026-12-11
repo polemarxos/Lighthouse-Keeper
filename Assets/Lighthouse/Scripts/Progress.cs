@@ -65,6 +65,11 @@ namespace Lighthouse
             M("boss4", "Legend of the Sea", "Survive all four boss nights", () => Bosses.Beaten >= 4),
             M("storm10", "Storm Chaser", "Earn 10 gold stars in Storm Mode", () => Save.GoldStarsTotal >= 10),
             M("modifier", "Glutton for Punishment", "Win a night with 3 challenge modifiers", S("hardwin", 1)),
+            M("kraken1", "Calamari", "Drive off a kraken", S("krakens", 1)),
+            M("kraken25", "Kraken Tamer", "Drive off 25 krakens", S("krakens", 25)),
+            M("weekly1", "Weekly Keeper", "Win a Weekly Challenge", S("weeklywins", 1)),
+            M("harbour4", "Builder", "Restore 4 harbour projects", () => Harbour.Level >= 4),
+            M("harbour8", "Harbour Master", "Restore the whole harbour", () => Harbour.Done),
             M("coop1", "Two Keepers", "Play a night with a friend", S("coop", 1)),
             M("event1", "Festive Keeper", "Finish all three nights of a seasonal event", () => { foreach (var e in SeasonEvent.All) if (e.AllDone) return true; return false; }),
             M("rich", "Treasure Chest", "Have 5,000 coins at once", () => Save.Coins >= 5000),
@@ -120,6 +125,7 @@ namespace Lighthouse
         public Color a, b;
         public int cost, needMedals, needRank;
         public bool eventOnly;
+        public string how = "event reward";
         public bool Owned => (cost == 0 && !eventOnly) || PlayerPrefs.GetInt("style_" + id, 0) == 1;
         public bool Unlocked => !eventOnly && Medal.Count >= needMedals && Ranks.Rank >= needRank;
         public void Buy() { PlayerPrefs.SetInt("style_" + id, 1); PlayerPrefs.Save(); }
@@ -150,9 +156,32 @@ namespace Lighthouse
             I("tower_ghost", "Ghost Light", "CFE8DA", "5D7A70", 900, 20, 18),
             I("tower_gold", "Gilded", "F4E6C0", "C99A2E", 2000, 30, 25),
         };
-        /// <summary>The normal styles plus every event reward.</summary>
-        public static StyleItem[] AllBeams { get { var l = new System.Collections.Generic.List<StyleItem>(Beams); foreach (var e in SeasonEvent.All) l.Add(e.beam); return l.ToArray(); } }
-        public static StyleItem[] AllTowers { get { var l = new System.Collections.Generic.List<StyleItem>(Towers); foreach (var e in SeasonEvent.All) l.Add(e.tower); return l.ToArray(); } }
+        static StyleItem P(string id, string name, string a, string b, string how) =>
+            new StyleItem { id = id, name = name, a = Pal.H(a), b = Pal.H(b), cost = 0, needMedals = 0, needRank = 1, eventOnly = true, how = how };
+
+        /// <summary>Won by beating the Kraken boss night.</summary>
+        public static readonly StyleItem KrakenBeam = P("beam_kraken", "Kraken Ink", "C890FF", "C890FF", "beat the Kraken");
+        public static readonly StyleItem KrakenTower = P("tower_kraken", "Deep Sea", "2E2440", "8E4FB8", "beat the Kraken");
+
+        /// <summary>Weekly Challenge prizes: one a week, in turn.</summary>
+        public static readonly StyleItem[] WeeklyPrizes =
+        {
+            P("beam_abyss", "Abyss Teal", "5AF0E0", "5AF0E0", "weekly prize"),
+            P("tower_storm", "Storm Grey", "C9CED6", "4A5260", "weekly prize"),
+            P("beam_violet", "Twilight", "B8A0FF", "B8A0FF", "weekly prize"),
+            P("tower_coral", "Coral Reef", "FFE6D6", "F0705A", "weekly prize"),
+            P("beam_mint", "Sea Glass", "B0FFD8", "B0FFD8", "weekly prize"),
+            P("tower_midnight", "Midnight", "1E2638", "E8C86A", "weekly prize"),
+            P("beam_sunrise", "Sunrise", "FFB27A", "FFB27A", "weekly prize"),
+            P("tower_copper", "Copper", "E6C8A8", "B5653A", "weekly prize"),
+        };
+        public static StyleItem WeeklyPrize(int week) => WeeklyPrizes[((week % WeeklyPrizes.Length) + WeeklyPrizes.Length) % WeeklyPrizes.Length];
+
+        static bool IsBeam(StyleItem s) => s.id.StartsWith("beam_");
+
+        /// <summary>The normal styles plus every event, kraken and weekly reward.</summary>
+        public static StyleItem[] AllBeams { get { var l = new System.Collections.Generic.List<StyleItem>(Beams); foreach (var e in SeasonEvent.All) l.Add(e.beam); l.Add(KrakenBeam); foreach (var w in WeeklyPrizes) if (IsBeam(w)) l.Add(w); return l.ToArray(); } }
+        public static StyleItem[] AllTowers { get { var l = new System.Collections.Generic.List<StyleItem>(Towers); foreach (var e in SeasonEvent.All) l.Add(e.tower); l.Add(KrakenTower); foreach (var w in WeeklyPrizes) if (!IsBeam(w)) l.Add(w); return l.ToArray(); } }
 
         public static StyleItem Beam { get { var id = PlayerPrefs.GetString("sel_beam", "beam_warm"); foreach (var s in AllBeams) if (s.id == id && s.Owned) return s; return Beams[0]; } }
         public static StyleItem Tower { get { var id = PlayerPrefs.GetString("sel_tower", "tower_red"); foreach (var s in AllTowers) if (s.id == id && s.Owned) return s; return Towers[0]; } }
@@ -246,7 +275,7 @@ namespace Lighthouse
         public static readonly string[] Names = { "The Kraken", "The Pirate Armada", "The Hurricane", "The Ghost Galleon" };
         public static readonly string[] Blurbs =
         {
-            "Tentacles rise all over the fjord. Any boat in their way is crushed. Watch the water and light the boats around them.",
+            "Tentacles rise all over the fjord and grab the boats. Hold the beam on them until they let go, or the boat is dragged under.",
             "Twenty black sails at once. The harbour guns will help, but keep those sails in the dark.",
             "The wind never stops and keeps turning. Every unlit boat is thrown sideways onto the rocks.",
             "A galleon of green fire, ten times the size of any ghost. Hold the beam on it again and again while its little ghosts hunt the living.",
@@ -263,7 +292,7 @@ namespace Lighthouse
                 name = Names[i], log = Blurbs[i], clockwork = true, lens = true, weather = 1, drift = 1.35f, interval = 3.2f };
             switch (i)
             {
-                case 0: d.fishing = 10; d.freighters = 4; d.liners = 1; d.rescue = 1; d.whales = 6; d.icebergs = 1; d.reefs = Levels.Layout("scatter", 4, d.seed, false); break;
+                case 0: d.fishing = 12; d.freighters = 4; d.liners = 1; d.rescue = 1; d.whales = 6; d.icebergs = 1; d.krakens = 7; d.reefs = Levels.Layout("scatter", 4, d.seed, false); break;
                 case 1: d.fishing = 9; d.freighters = 3; d.liners = 2; d.pirates = 14; d.reefs = Levels.Layout("channel", 8, d.seed, false); d.interval = 2.6f; break;
                 case 2: d.fishing = 10; d.freighters = 4; d.leaky = 2; d.rescue = 2; d.storm = true; d.weather = 3; d.reefs = Levels.Layout("coral", 12, d.seed, true); d.drift = 1.45f; break;
                 default: d.fishing = 9; d.freighters = 3; d.liners = 1; d.ghosts = 3; d.fog = 2; d.reefs = Levels.Layout("ring", 8, d.seed, false); break;

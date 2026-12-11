@@ -241,6 +241,7 @@ namespace Lighthouse
 
         void ClearFloaters()
         {
+            ClearKrakens();
             foreach (var f in floaters) if (f.go != null) Destroy(f.go);
             floaters.Clear();
         }
@@ -330,7 +331,7 @@ namespace Lighthouse
         /// <summary>Applies challenge modifiers to a freshly loaded night (call from Load).</summary>
         void ApplyModifiers()
         {
-            if (def.mode == Mode.Daily || def.mode == Mode.Tutorial || def.mode == Mode.Coop) return; // the Daily is the same for everyone
+            if (IsFair || def.mode == Mode.Tutorial || def.mode == Mode.Coop) return; // the Daily is the same for everyone
             if (Modifier.Is("rough")) def.drift *= 1.35f;
             if (Modifier.Is("fog")) def.fog += 3;
         }
@@ -365,6 +366,7 @@ namespace Lighthouse
             }
             if (def.mode == Mode.Boss && def.boss == 0)
                 foreach (var r in world.reefs) if (r.whale) { r.r = 3.2f; }
+            BeginKrakens();
         }
 
         void UpdateExtras(float dt)
@@ -480,7 +482,7 @@ namespace Lighthouse
             {
                 Stats.Add("nights");
                 if (strikes == 0) Stats.Add("perfect");
-                if (Modifier.ActiveCount >= 3 && def.mode != Mode.Daily) Stats.Add("hardwin");
+                if (Modifier.ActiveCount >= 3 && !IsFair) Stats.Add("hardwin");
             }
             if (def.mode == Mode.Boss && won) { Stats.Add("bosses"); Bosses.MarkDone(def.boss); }
 

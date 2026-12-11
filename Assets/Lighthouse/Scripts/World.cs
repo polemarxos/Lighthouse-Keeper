@@ -653,6 +653,87 @@ namespace Lighthouse
         Reef reefsExtra;
         GameObject secondTop;
 
+        GameObject works;
+
+        /// <summary>The restored harbour: each finished project adds buildings to both towns.</summary>
+        public void BuildHarbourWorks(int level)
+        {
+            if (works != null) Destroy(works);
+            works = null;
+            if (level <= 0) return;
+            works = new GameObject("HarbourWorks");
+            works.transform.SetParent(transform, false);
+            works.transform.localScale = Vector3.one * S;
+            var mb = new MB();
+            var lights = new MB();
+            Color wood = Pal.H("7A5A40"), dark = Pal.H("4A3A35"), stone = Pal.H("6E6A66");
+            for (int side = -1; side <= 1; side += 2)
+            {
+                float s = side;
+                void House(float x, float z, Vector3 size, Color wall, Color roof, int seed, bool lit)
+                {
+                    Kit.Box(mb, Kit.TRS(new Vector3(s * x, 0.5f + size.y / 2f, z), Quaternion.Euler(0, s * 12, 0), Vector3.one), size, wall);
+                    Kit.Cone(mb, Kit.TRS(new Vector3(s * x, 0.5f + size.y, z), Quaternion.Euler(0, 45 + s * 12, 0), Vector3.one), 4, size.x * 0.78f, 0f, size.y * 0.7f, roof, 0.05f, seed);
+                    if (lit)
+                        for (int w = -1; w <= 1; w += 2)
+                            Kit.Box(lights, Kit.TRS(new Vector3(s * x - s * (size.x / 2f + 0.01f), 0.5f + size.y * 0.5f, z + w * size.z * 0.22f), Quaternion.Euler(0, s * 12, 0), Vector3.one), new Vector3(0.04f, 0.13f, 0.12f), Pal.H("FFCB6B"));
+                }
+                // 1 jetty: a long new pier on posts
+                if (level > 0)
+                {
+                    Kit.Box(mb, Kit.TRS(new Vector3(s * 8.25f, 0.2f, 1.1f), Quaternion.identity, Vector3.one), new Vector3(0.32f, 0.08f, 1.9f), wood);
+                    for (int i = 0; i < 4; i++)
+                        Kit.Box(mb, Kit.TRS(new Vector3(s * 8.25f + (i % 2 == 0 ? 0.13f : -0.13f), 0.0f, 0.3f + i * 0.55f), Quaternion.identity, Vector3.one), new Vector3(0.06f, 0.4f, 0.06f), dark);
+                }
+                // 2 net loft with nets on poles
+                if (level > 1)
+                {
+                    House(9.9f, 0.1f, new Vector3(0.7f, 0.55f, 0.5f), Pal.H("9C7B5C"), dark, 400, false);
+                    for (int i = 0; i < 3; i++) Kit.Box(mb, Kit.TRS(new Vector3(s * (9.1f + i * 0.3f), 0.75f, 0.75f), Quaternion.identity, Vector3.one), new Vector3(0.03f, 0.5f, 0.03f), dark);
+                    Kit.Box(mb, Kit.TRS(new Vector3(s * 9.4f, 0.85f, 0.75f), Quaternion.identity, Vector3.one), new Vector3(0.62f, 0.25f, 0.01f), Pal.H("5C6E58"));
+                }
+                // 3 chandlery
+                if (level > 2) House(10.7f, -0.6f, new Vector3(0.6f, 0.6f, 0.55f), Pal.H("C9B79A"), Pal.H("3F5566"), 401, true);
+                // 4 signal mast with flags and a light
+                if (level > 3)
+                {
+                    Kit.Cone(mb, Kit.TRS(new Vector3(s * 8.9f, 0.5f, -0.5f), Quaternion.identity, Vector3.one), 5, 0.05f, 0.03f, 2.0f, wood, 0.05f, 402);
+                    Kit.Box(mb, Kit.TRS(new Vector3(s * 8.9f, 2.1f, -0.5f), Quaternion.identity, Vector3.one), new Vector3(0.7f, 0.03f, 0.03f), wood);
+                    Kit.Box(mb, Kit.TRS(new Vector3(s * 8.7f, 1.95f, -0.5f), Quaternion.identity, Vector3.one), new Vector3(0.02f, 0.2f, 0.16f), Pal.H("D63A2F"));
+                    Kit.Box(mb, Kit.TRS(new Vector3(s * 9.1f, 1.95f, -0.5f), Quaternion.identity, Vector3.one), new Vector3(0.02f, 0.2f, 0.16f), Pal.H("F2C230"));
+                    Kit.Ico(lights, Kit.TRS(new Vector3(s * 8.9f, 2.6f, -0.5f), Quaternion.identity, Vector3.one * 0.09f), 0, Pal.H("FF5A4A"), 0f, 0f, 1);
+                }
+                // 5 breakwater: a line of stones out past the harbour mouth
+                if (level > 4)
+                    for (int i = 0; i < 6; i++)
+                        Kit.Ico(mb, Kit.TRS(new Vector3(s * (8.6f + i * 0.38f), -0.15f, 2.7f + i * 0.08f), Quaternion.Euler(0, i * 50, 0), new Vector3(0.42f, 0.45f, 0.38f)), 0, stone, 0.2f, 0.12f, 410 + i);
+                // 6 tavern: big, warm windows
+                if (level > 5) House(8.7f, -1.9f, new Vector3(0.9f, 0.7f, 0.6f), Pal.H("B88A5E"), Pal.H("6B2A22"), 403, true);
+                // 7 watch house: a small stone tower
+                if (level > 6)
+                {
+                    Kit.Cone(mb, Kit.TRS(new Vector3(s * 10.2f, 0.5f, -1.5f), Quaternion.identity, Vector3.one), 8, 0.3f, 0.26f, 1.3f, stone, 0.08f, 404);
+                    Kit.Cone(mb, Kit.TRS(new Vector3(s * 10.2f, 1.8f, -1.5f), Quaternion.identity, Vector3.one), 8, 0.34f, 0f, 0.4f, dark, 0.05f, 405);
+                    Kit.Box(lights, Kit.TRS(new Vector3(s * 10.2f - s * 0.27f, 1.5f, -1.5f), Quaternion.identity, Vector3.one), new Vector3(0.04f, 0.12f, 0.1f), Pal.H("FFCB6B"));
+                }
+                // 8 harbour lights: lamps along both piers
+                if (level > 7)
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float z = 0.3f + i * 0.45f;
+                        Kit.Box(mb, Kit.TRS(new Vector3(s * 8.42f, 0.45f, z), Quaternion.identity, Vector3.one), new Vector3(0.03f, 0.45f, 0.03f), dark);
+                        Kit.Ico(lights, Kit.TRS(new Vector3(s * 8.42f, 0.7f, z), Quaternion.identity, Vector3.one * 0.07f), 0, Pal.H("FFD98A"), 0f, 0f, 2);
+                    }
+            }
+            MeshObj("Works", mb.Build("works"), Lit, works.transform);
+            if (lights.Count > 0)
+            {
+                var lr = MeshObj("WorksLights", lights.Build("workslights"), Lit, works.transform).GetComponent<Renderer>();
+                mpb.Clear(); mpb.SetFloat("_Emission", 1f);
+                lr.SetPropertyBlock(mpb);
+            }
+        }
+
         public void SetStorm(bool on)
         {
             waveTarget = on ? 2.2f : 1f;

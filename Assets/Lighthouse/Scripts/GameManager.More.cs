@@ -198,7 +198,7 @@ namespace Lighthouse
             foreach (var k in fixedKeys) yield return k;
             for (int i = 0; i < Levels.Nights.Length; i++) { yield return "stars_" + i; yield return "gstars_" + i; }
             foreach (Upgrade u in Enum.GetValues(typeof(Upgrade))) yield return "up_" + (int)u;
-            string[] stats = { "nights", "saved", "perfect", "rescued", "pirates", "ghosts", "whales", "liners", "flares", "bottles", "crates", "chores", "objectives", "hardwin", "bosses", "dailies", "coop", "played", "wrecks", "bestnight", "time" };
+            string[] stats = { "nights", "saved", "perfect", "rescued", "pirates", "ghosts", "whales", "liners", "flares", "bottles", "crates", "chores", "objectives", "hardwin", "bosses", "dailies", "coop", "played", "wrecks", "bestnight", "time", "krakens", "weeklies", "weeklywins" };
             foreach (var k in stats) yield return "st_" + k;
             for (int i = 0; i < ShipSpec.All.Length; i++) yield return "st_type_" + i;
             foreach (var m in Medal.All) yield return "medal_" + m.id;
@@ -209,6 +209,9 @@ namespace Lighthouse
             for (int i = 0; i < ShipNames.All.Length; i++) yield return "named_" + i;
             for (int i = 0; i < 4; i++) yield return "boss_" + i;
             yield return "daily_" + Levels.DayKey;
+            yield return "harbour";
+            yield return "weekly_" + Levels.WeekKey;
+            yield return "weeklywon_" + Levels.WeekKey;
         }
 
         static readonly HashSet<string> StringKeys = new HashSet<string> { "pname", "sel_beam", "sel_tower", "login_last" };

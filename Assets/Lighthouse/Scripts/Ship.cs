@@ -142,6 +142,16 @@ namespace Lighthouse
             g.transform.localPosition = new Vector3(0, 0.4f, 0);
         }
 
+        /// <summary>Held by kraken tentacles: the boat can't move until the beam drives them off.</summary>
+        public bool gripped;
+        public void ForceWreck()
+        {
+            if (!Active) return;
+            gripped = false;
+            state = ShipState.Wrecked; stateT = 0f; progress = 0f;
+            DropSailor();
+        }
+
         public bool Active => state == ShipState.Sailing || state == ShipState.Locked || state == ShipState.Raiding;
         public bool Friendly => spec.friendly;
         public Vector3 World3 => new Vector3(pos.x, 0, pos.y);
@@ -164,6 +174,7 @@ namespace Lighthouse
         {
             stateT += dt;
             if (!Active) return 0;
+            if (gripped) return 0; // held fast by the kraken
             if (kind == ShipKind.Ghost) return StepGhost(dt, lockMul);
 
             curse = Mathf.Max(0f, curse - dt);
@@ -331,6 +342,7 @@ namespace Lighthouse
             float scale = 1f;
             if (kind == ShipKind.Leaky) { roll += 10f; y -= 0.12f; }
             if (kind == ShipKind.Ghost) y += 0.3f + Mathf.Sin(t * 2f + pos.x) * 0.2f;
+            if (gripped) { roll += Mathf.Sin(t * 9f) * 9f; pitch += Mathf.Sin(t * 7f) * 5f; y -= 0.2f; }
 
             if (state == ShipState.Wrecked)
             {

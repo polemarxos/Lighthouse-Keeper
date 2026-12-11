@@ -446,6 +446,7 @@ namespace Lighthouse
             if (def.clockwork && energy < 0.5f) Tip("crank", "The clockwork runs down: tap CRANK to keep the lens turning.");
             if (ChoreNeeded != null) Tip("chore", "LAMP CHORE: use the button in the middle to keep the lamp bright.");
             if (floaters.Count > 0) Tip("float", "Something floats on the water: light it to collect it (bottles hold letters, crates hold coins).");
+            if (krakens.Count > 0) Tip("kraken", "KRAKEN! Tentacles hold a boat. Keep your beam on them until the purple ring fills, or the boat is dragged under.");
             if (StormNow) Tip("storm", "STORM: the lamp flickers and the clockwork runs down faster.");
         }
 
