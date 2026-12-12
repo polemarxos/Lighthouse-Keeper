@@ -647,11 +647,13 @@ namespace Lighthouse
             }
             if (second != null) { second.SetActive(on); secondTop.SetActive(!standingInIt); }
             // and the other way round: the guest looks across at the host's lighthouse, so show its lamp room
-            LampTop.SetActive(on && standingInIt);
+            HostTopVisible = on && standingInIt;
             if (reefsExtra != null) { reefs.Remove(reefsExtra); if (on) reefs.Add(reefsExtra); }
         }
         Reef reefsExtra;
         GameObject secondTop;
+        /// <summary>The co-op guest looks across at the host's lighthouse, so its lamp room must show.</summary>
+        public bool HostTopVisible;
 
         GameObject works;
 

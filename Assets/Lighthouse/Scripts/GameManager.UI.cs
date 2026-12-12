@@ -168,7 +168,7 @@ namespace Lighthouse
                 case State.Title: DrawTitle(); break;
                 case State.Nights: DrawNights(); break;
                 case State.Bosses: DrawBosses(); break;
-                case State.Shop: DrawShop(); break;
+                case State.Shop: if (towerPreview) DrawTowerPreview(); else DrawShop(); break;
                 case State.Settings: DrawSettings(); break;
                 case State.Logbook: DrawCollection(); break;
                 case State.Ranks: DrawRanks(); break;
@@ -231,7 +231,7 @@ namespace Lighthouse
             if (GUI.Button(R(bx, by, bw, bh), bossOpen ? "BOSS NIGHTS  " + Bosses.Beaten + "/4" : "BOSS NIGHTS  (finish region 1)", bossOpen ? sBtnSmall : sBtnOffSmall) && bossOpen)
             { Sfx.I.Play("ui", 0.5f); state = State.Bosses; }
             by += gap;
-            if (Btn(R(bx, by, bw, bh), "LIGHTHOUSE", sBtnSmall)) { shopTab = 0; state = State.Shop; }
+            if (Btn(R(bx, by, bw, bh), "LIGHTHOUSE", sBtnSmall)) { shopTab = 0; towerPreview = false; state = State.Shop; }
             by += gap;
             var ev = SeasonEvent.Current;
             float hw2 = (bw - 16) / 2;
@@ -496,11 +496,22 @@ namespace Lighthouse
             }
         }
 
+        bool towerPreview;
+
+        /// <summary>Hide the shop and let the camera show the lighthouse in its paint; tap to come back.</summary>
+        void DrawTowerPreview()
+        {
+            Label(R(0, VH - 150 - BottomInset, VW, 40), Style.Tower.name + "  ·  " + Style.Beam.name, sMid, Pal.H("FFE7A3"));
+            Label(R(0, VH - 104 - BottomInset, VW, 34), "Tap anywhere to go back", sSmall, new Color(1, 1, 1, 0.75f));
+            if (GUI.Button(new Rect(0, 0, Screen.width, Screen.height), GUIContent.none, GUIStyle.none)) towerPreview = false;
+        }
+
         void DrawStyle(float y)
         {
             Label(R(30, y, VW - 60, 40), "BEAM COLOUR", new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
             y = StyleGrid(Style.AllBeams, y + 44, Style.Beam, s => Style.SelectBeam(s));
             Label(R(30, y + 10, VW - 60, 40), "TOWER PAINT", new GUIStyle(sText) { alignment = TextAnchor.MiddleLeft, fontStyle = FontStyle.Bold }, Pal.H("FFD36B"));
+            if (Btn(R(VW - 260, y + 4, 230, 52), "VIEW TOWER", new GUIStyle(sBtnSmall) { fontSize = F(20) })) { towerPreview = true; Sfx.I.Play("ui", 0.4f); }
             StyleGrid(Style.AllTowers, y + 54, Style.Tower, s => { Style.SelectTower(s); RefreshLook(); });
         }
 
@@ -1027,7 +1038,7 @@ namespace Lighthouse
                 else Restart();
             }
             float hw = 212;
-            if (Btn(R(VW / 2 - 220, by + 116, hw, 84), "LIGHTHOUSE", sBtnSmall)) { GoMenu(); shopTab = 0; state = State.Shop; }
+            if (Btn(R(VW / 2 - 220, by + 116, hw, 84), "LIGHTHOUSE", sBtnSmall)) { GoMenu(); shopTab = 0; towerPreview = false; state = State.Shop; }
             if (def.mode == Mode.Endless || IsFair) { if (Btn(R(VW / 2 + 8, by + 116, hw, 84), "KEEPERS", sBtnSmall)) { ranksTab = def.mode == Mode.Weekly ? 1 : def.mode == Mode.Daily ? 0 : 2; GoMenu(); EnsureNet(); state = State.Ranks; } }
             else if (Btn(R(VW / 2 + 8, by + 116, hw, 84), "MENU", sBtnSmall)) GoMenu();
             if ((def.mode == Mode.Endless || IsFair) && Btn(R(VW / 2 - 160, by + 214, 320, 74), "MENU", sBtnSmall)) GoMenu();

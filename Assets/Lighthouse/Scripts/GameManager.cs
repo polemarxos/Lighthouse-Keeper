@@ -161,12 +161,39 @@ namespace Lighthouse
         int loginDay, loginCoins, loginOil;
         float ZoomK => zoomOn && (state == State.Playing || state == State.Paused) ? 0.4f : 1f;
 
+        /// <summary>0 = in the lamp room, 1 = out at sea looking back at the lighthouse (menus, dawn).</summary>
+        float outK = 1f;
+        bool InsideView => state == State.Playing || state == State.Paused;
+
         void PlaceCamera(float dt)
         {
             Vector3 shake = Vector3.zero;
             if (shakeT > 0f) { shakeT -= dt; shake = Random.insideUnitSphere * 0.12f * shakeT; }
-            cam.transform.position = new Vector3(MyOrigin.x, EyeY, MyOrigin.y) + shake;
-            cam.transform.rotation = Quaternion.Euler(lookPitch, beamYaw, 0f);
+            outK = Mathf.MoveTowards(outK, InsideView ? 0f : 1f, dt * 0.8f);
+            float k = Mathf.SmoothStep(0f, 1f, outK);
+            Vector3 eye = new Vector3(MyOrigin.x, EyeY, MyOrigin.y) + shake;
+            var eyeRot = Quaternion.Euler(lookPitch, beamYaw, 0f);
+            if (k <= 0.001f)
+            {
+                cam.transform.position = eye;
+                cam.transform.rotation = eyeRot;
+            }
+            else
+            {
+                // a slow drift around the seaward side of your lighthouse, so its paint shows
+                float a = (18f + Mathf.Sin(Time.time * 0.06f) * 28f) * Mathf.Deg2Rad;
+                Vector3 look = new Vector3(0f, EyeY * 0.6f, 0f);
+                float dist = 34f + EyeY * 0.8f;
+                Vector3 orbit = new Vector3(Mathf.Sin(a) * dist, 5.5f + EyeY * 0.2f, Mathf.Cos(a) * dist);
+                var orbitRot = Quaternion.LookRotation(look - orbit);
+                cam.transform.position = Vector3.Lerp(eye, orbit, k);
+                cam.transform.rotation = Quaternion.Slerp(eyeRot, orbitRot, k);
+            }
+            // outside: show the lamp room, gallery and glow; inside they would fill the view
+            bool outside = outK > 0.35f;
+            world.LampTop.SetActive(outside || world.HostTopVisible);
+            world.Gallery.SetActive(outside);
+            halo.gameObject.SetActive(outside);
             cam.fieldOfView = Mathf.Lerp(cam.fieldOfView, baseFov * ZoomK, dt * 10f);
         }
 
